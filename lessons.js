@@ -36,10 +36,11 @@ function lessonGate(q,body){
   if(!need){MS.lsDone[L.k]=1;return false;}
   body.innerHTML=`<div class="m-q fl-q"><span class="kind-tag">🎬 ${esc(LS_NAME[L.k]||"")} · 先看动画再做题</span>
     <div class="m-text">Before the question: let’s see how to do this type. 先看一看这类题怎么做。</div>${ctPlayerHtml(L.k)}
-    <div class="row" style="justify-content:flex-end"><button class="btn primary big" id="lsGo" disabled>Now the question · 现在做题</button></div></div>`;
+    <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><button class="btn" id="lsSkip">⏭ Skip: I know this 我会了，跳过</button><button class="btn primary big" id="lsGo" disabled>Now the question · 现在做题</button></div></div>`;
   const root=body.querySelector(".ct-player"), go=()=>{const b=document.getElementById("lsGo");if(b)b.disabled=false;};
   root.querySelector("[data-ctplay]").onclick=()=>ctPlay(root,go); ctPlay(root,go);
   document.getElementById("lsGo").onclick=()=>{ctStop();MS.lsDone[L.k]=1;MS.t0=Date.now();MS.t0i=MS.i;renderMQ();};
+  document.getElementById("lsSkip").onclick=()=>{ctStop();if(typeof ctMark==="function")ctMark(L.k);MS.lsDone[L.k]=1;MS.t0=Date.now();MS.t0i=MS.i;renderMQ();}; // she knows it: counts as watched
   if(typeof zhFill==="function")zhFill(body);
   return true;
 }

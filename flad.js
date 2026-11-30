@@ -73,10 +73,11 @@ function flShow(){
   if(!it.cartDone&&typeof ctHas==="function"&&ctHas(it.k)&&(it.step===1||ctDue(it.k))){
     body.innerHTML=`<div class="m-q fl-q">${flHead(F,it.step).replace(/<div class="fl-pic"[\s\S]*$/,"")}
       <div class="m-text">Watch first: what does ${esc(fmMeasure(F))} mean? 先看动画，看懂了再练</div>${ctPlayerHtml(it.k)}
-      <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn primary big" id="flCartNext" disabled>${it.step===1?"Now the formula · 看公式":"Now practise · 开始练习"}</button></div></div>`;
+      <div class="row" style="gap:8px;justify-content:space-between;flex-wrap:wrap"><button class="btn" id="flCartSkip">⏭ Skip 我会了，跳过</button><button class="btn primary big" id="flCartNext" disabled>${it.step===1?"Now the formula · 看公式":"Now practise · 开始练习"}</button></div></div>`;
     const root=body.querySelector(".ct-player"), go=()=>{const b=$("#flCartNext");if(b)b.disabled=false;};
     root.querySelector("[data-ctplay]").onclick=()=>ctPlay(root,go); ctPlay(root,go);
     $("#flCartNext").onclick=()=>{ctStop();it.cartDone=true;FL.cart=true;flShow();};
+    $("#flCartSkip").onclick=()=>{ctStop();if(typeof ctMark==="function")ctMark(it.k);it.cartDone=true;FL.cart=true;flShow();};
     if(typeof zhFill==="function")zhFill(body); return;
   }
   ({1:flLearn,2:flChoose,3:flBuild,4:flWrite})[it.step](F,it,body);

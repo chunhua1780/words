@@ -102,8 +102,9 @@ function a20Show(){
   const body=$("#a20Body"), G=A20_G[A2.g];
   if(A2.intro){const L=A20_INTRO[G.k], [line,pic]=L[A2.ii];
     body.innerHTML=`<div class="m-q fl-q"><span class="kind-tag">${esc(G.name)} · ${esc(G.zh)}</span><div class="a20-stage">${a20Frame(pic)}</div><div class="ct-cap">${esc(line)}</div>
-      <div class="row" style="gap:8px;justify-content:space-between"><span class="ct-dots">${L.map((_,j)=>j<=A2.ii?"●":"○").join(" ")}</span><button class="btn primary big" id="a20Go" disabled>${A2.ii<L.length-1?"Next 下一步":"Let's practise! 开始练习"}</button></div></div>`;
+      <div class="row" style="gap:8px;justify-content:space-between;flex-wrap:wrap"><button class="btn" id="a20Skip">⏭ Skip 跳过</button><span class="ct-dots">${L.map((_,j)=>j<=A2.ii?"●":"○").join(" ")}</span><button class="btn primary big" id="a20Go" disabled>${A2.ii<L.length-1?"Next 下一步":"Let's practise! 开始练习"}</button></div></div>`;
     a20Audio(G.k,A2.ii,line,()=>{const b=$("#a20Go");if(b)b.disabled=false;});
+    $("#a20Skip").onclick=()=>{try{A2.aud&&A2.aud.pause();}catch(e){}A2.intro=false;try{localStorage.setItem("a20-intro:"+G.k,"1");}catch(e){}a20Show();};
     $("#a20Go").onclick=()=>{try{A2.aud&&A2.aud.pause();}catch(e){} if(A2.ii<L.length-1){A2.ii++;}else{A2.intro=false;try{localStorage.setItem("a20-intro:"+G.k,"1");}catch(e){}} a20Show();};
     return;}
   if(A2.i>=A2.q.length)return a20End();

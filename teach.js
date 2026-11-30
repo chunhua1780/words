@@ -48,10 +48,10 @@ function teachEl(){
       <button class="icon-btn" id="tcClose" aria-label="Close">${ic("x")}</button></div>
     <div class="tc-board" id="tcBoard"></div>
     <div class="tc-nudge" id="tcNudge" hidden><button class="btn primary" id="tcTry">OK, I’ll try 我自己试试</button><button class="btn" id="tcStill" hidden>I still need help 还是需要帮助</button></div>
-    <div class="tc-ctrl"><button class="btn" id="tcAgain">↻ Again 再讲一遍</button><button class="btn" id="tcPause">⏸ Pause 暂停</button><button class="btn primary" id="tcNext">Next step ⏭</button></div>
+    <div class="tc-ctrl"><button class="btn" id="tcSkip">⏭ Skip 跳过</button><button class="btn" id="tcAgain">↻ Again 再讲一遍</button><button class="btn" id="tcPause">⏸ Pause 暂停</button><button class="btn primary" id="tcNext">Next step ⏭</button></div>
   </div>`;
   document.body.appendChild(el);
-  el.querySelector("#tcClose").onclick=closeTeach;
+  el.querySelector("#tcClose").onclick=closeTeach; el.querySelector("#tcSkip").onclick=closeTeach;
   el.querySelector("#tcAgain").onclick=()=>{if(!TEACH)return;TEACH.i=0;TEACH.paused=false;teachRun();};
   el.querySelector("#tcPause").onclick=()=>{if(!TEACH)return;TEACH.paused=!TEACH.paused;if(TEACH.paused){teachStop();TEACH.tok++;teachFace(false);}else teachRun();teachBtns();};
   el.querySelector("#tcNext").onclick=()=>{if(!TEACH)return;if(TEACH.i>=TEACH.steps.length)return closeTeach();teachStop();TEACH.tok++;TEACH.shown=TEACH.i+1;TEACH.i++;TEACH.paused=false;teachDraw(true);teachRun();};

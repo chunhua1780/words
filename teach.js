@@ -16,8 +16,10 @@ let TV=null, TEACH=null;
 function teachVoice(){
   if(TV!==null||!("speechSynthesis" in window))return TV;
   const vs=speechSynthesis.getVoices(); if(!vs.length)return null;
-  const en=vs.filter(v=>/^en[-_]GB/i.test(v.lang)), sc=v=>{const i=TEACH_VOICES.findIndex(n=>v.name.includes(n));return (i<0?99:i)+(/Enhanced|Premium|Natural/.test(v.name)?-10:0);};
-  const best=en.sort((a,b)=>sc(a)-sc(b))[0]; TV=best&&sc(best)<90?best:false; return TV; // British English women's voices only (else Google's British voice)
+  /* a British woman's voice if the device has one, then any British voice (iPads always have Daniel), then any English
+     voice; only with none at all Google's voice, which can stay silent on an iPad */
+  const sc=v=>{const i=TEACH_VOICES.findIndex(n=>v.name.includes(n));return (i<0?50:i)+(/^en[-_]GB/i.test(v.lang)?0:100)+(/Enhanced|Premium|Natural/.test(v.name)?-10:0);};
+  const best=vs.filter(v=>/^en/i.test(v.lang)).sort((a,b)=>sc(a)-sc(b))[0]; TV=best||false; return TV;
 }
 if("speechSynthesis" in window)try{speechSynthesis.addEventListener("voiceschanged",()=>{TV=null;teachVoice();});}catch(e){}
 /* say maths aloud the way a teacher would */
@@ -30,7 +32,7 @@ function teachSay(text,onend){
   const s=teachSpeech(text), v=teachVoice();
   if(v&&"speechSynthesis" in window){
     try{if(typeof stopAudio==="function")stopAudio();speechSynthesis.cancel();}catch(e){}
-    const u=new SpeechSynthesisUtterance(s); u.voice=v; u.lang=v.lang; u.rate=.86; u.pitch=1.08;
+    const u=new SpeechSynthesisUtterance(s); u.voice=v; u.lang=v.lang; u.rate=.86; u.pitch=1.08; try{speechSynthesis.resume();}catch(e){} // iPads can leave speech paused
     let done=false; const fin=()=>{if(!done){done=true;onend&&onend();}};
     u.onend=fin; u.onerror=fin; speechSynthesis.speak(u); setTimeout(fin,2500+s.length*95); return;
   }

@@ -114,6 +114,7 @@ const fmtMin=s=>s<60?(s?"<1 min":"0 min"):Math.round(s/60)+" min";
 /* ---------- the pop-up on the child's page ---------- */
 function mustLaunch(k){
   const t=today(); mustHide();
+  if((k==="words"||k==="dict")&&typeof ensureDailyWords==="function")ensureDailyWords(); // today's new words exist before they are practised
   if(k==="words"){
     if(typeof dailyWordObjs==="function"&&B().eng&&B().eng.daily[t]){const ws=dailyWordObjs(t),f=ws.filter(w=>w.stage===0);
       if(f.length)return startSession("learn",f.map(w=>w.id),{listDate:t}); if(ws.length)return startSession("full",ws.map(w=>w.id),{listDate:t});}
@@ -173,7 +174,9 @@ function mustGate(force){
   const lt=el.querySelector("#mustLater"); if(lt)lt.onclick=()=>{try{sessionStorage.setItem("must-later",t);}catch(e){}el.hidden=true;};
 }
 /* after every render of the page: banner button, then the pop-up if it is needed */
-function mustAfterRender(){document.querySelectorAll("#view [data-mustopen]").forEach(b=>b.onclick=()=>mustGate(true));
+let MUST_DW="";
+function mustAfterRender(){
+  if(Store.book&&typeof ensureDailyWords==="function"&&MUST_DW!==today()){MUST_DW=today();try{ensureDailyWords();}catch(e){}} // the day's new words are made when the app opensdocument.querySelectorAll("#view [data-mustopen]").forEach(b=>b.onclick=()=>mustGate(true));
   document.querySelectorAll("#view [data-testmock]").forEach(b=>b.onclick=()=>{const ws=wordsIn(B(),b.dataset.testmock);if(ws.length)startSession("mock",ws.map(w=>w.id),{listDate:b.dataset.testmock});});
   document.querySelectorAll("#view [data-testmean]").forEach(b=>b.onclick=()=>openVocab(wordsIn(B(),b.dataset.testmean).map(w=>w.id)));
   document.querySelectorAll("#view [data-pmmore]").forEach(b=>b.onclick=()=>{ensurePmWords("pm2");const f=pmWordObjs("pm2").filter(w=>w.stage===0);if(f.length)startSession("learn",f.map(w=>w.id),{listDate:today()});});

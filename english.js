@@ -48,7 +48,7 @@ function dwPick(n){
   const start=(B().prefs||{}).dwStart||"y1"; if(start==="y34"||start==="y56")return dwPool().slice(0,n);
   const have=new Set(words().map(w=>norm(w.w))), from=ks=>DW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words.map(w=>({w,s:s.k}))).filter((x,i,a)=>!have.has(norm(x.w))&&a.findIndex(y=>norm(y.w)===norm(x.w))===i);
   const L=DW_LEVELS[vocabLevel()]||DW_LEVELS[1];
-  const easy=from(L[0]), mid=from(L[1]).filter(x=>!easy.some(e=>norm(e.w)===norm(x.w))), half=Math.ceil(n/2);
+  const easy=from(L[0]), mid=from(L[1]).filter(x=>!easy.some(e=>norm(e.w)===norm(x.w))), half=Math.round(n*.4); // 4 easier ones for confidence, 6 new harder ones
   let out=[...easy.slice(0,half),...mid.slice(0,n-Math.min(half,easy.length))];
   if(out.length<n)out=[...out,...dwPool().filter(x=>!out.some(o=>norm(o.w)===norm(x.w)))].slice(0,n);
   return out.slice(0,n);
@@ -92,14 +92,23 @@ function dictSet(t=today()){
   const open=w=>listOpen(B().lists[w.list]||{date:t});
   const d=(B().eng.daily||{})[t]||{}, batches=1+(d.pm?1:0)+(d.pm2?1:0);
   const fresh=words().filter(w=>w.stage>0&&w.learnedOn===t&&open(w)).slice(0,DICT_NEW*batches);
-  const easyW=w=>DW_COMMON.has(norm(w.w))||w.w.length<=5; // common words only, so it stays at her level
-  const before=words().filter(w=>w.stage>0&&w.learnedOn!==t&&(w.dict||w.seen>0)&&open(w)&&easyW(w));
+  /* review: all her learned words (not only short ones, which kept repeating); not one dictated in the last 2 days unless she got it wrong */
+  const recent=w=>w.dict&&w.dict!==t&&w.dict>=addDays(t,-2)&&w.ok!==false&&!(w.lapses>0&&w.due<=t);
+  /* and only words at her level or easier (plus words a parent added): no Year 5–6 words while she is on Year 3–4 */
+  const ORD=["y1","hf","hf2","y2","y34","y56","rich"], L=DW_LEVELS[vocabLevel()]||DW_LEVELS[1], top=Math.max(...L.flat().map(k=>ORD.indexOf(k)));
+  const stg=dictSet.stg||(dictSet.stg=(()=>{const m={};for(const s of DW_STAGES)for(const x of s.words){const k=norm(x);if(!(k in m))m[k]=ORD.indexOf(s.k);}return m;})());
+  const atLevel=w=>w.custom||w.school||!(norm(w.w) in stg)||stg[norm(w.w)]<=top;
+  const before=words().filter(w=>w.stage>0&&w.learnedOn!==t&&(w.dict||w.seen>0)&&open(w)&&!recent(w)&&atLevel(w));
   let h=2166136261; for(const c of (Store.user||"")+t){h^=c.charCodeAt(0);h=Math.imul(h,16777619);} // a fixed shuffle for the day
   const rnd=()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return (h>>>0)/4294967296;};
   const shuffled=before.map(w=>[w,rnd()]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
-  const review=[...shuffled.filter(w=>w.dict===t),...shuffled.filter(w=>w.dict!==t&&w.due<=t),...shuffled.filter(w=>w.dict!==t&&w.due>t)]
-    .filter((w,i,a)=>a.indexOf(w)===i).slice(0,DICT_REVIEW);
-  return [...fresh,...review];
+  const wrong=w=>(w.lapses||0)>0&&w.due<=t, old=(a,b)=>(a.dict||"")<(b.dict||"")?-1:1;
+  const review=[...shuffled.filter(w=>w.dict===t),...shuffled.filter(w=>w.dict!==t&&wrong(w)),...shuffled.filter(w=>w.dict!==t&&w.due<=t&&!wrong(w)),...shuffled.filter(w=>w.dict!==t&&w.due>t).sort(old)]
+    .filter((w,i,a)=>a.indexOf(w)===i);
+  const inList=w=>norm(w.w) in stg, pick=[...review.filter(inList),...review.filter(w=>!inList(w)).slice(0,3)]; // school-list words: 3 a day (they have their own practice before each test)
+  if(pick.length<6)pick.push(...review.filter(w=>!pick.includes(w)).slice(0,6-pick.length));
+  const reviewed=review.filter(w=>pick.includes(w)).slice(0,DICT_REVIEW);
+  return [...fresh,...reviewed];
 }
 const dictLeft=(t=today())=>dictSet(t).filter(w=>w.dict!==t);
 

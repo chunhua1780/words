@@ -34,7 +34,7 @@ DW_STAGES.push({k:"rich",name:"Rich vocabulary (Years 5–6)",words:DW_RICH});
 /* Vocabulary level (1–4): the mix of new words. It goes up after a week with 85%+ right in word practice and
    dictation (at least 40 answers), and down below 60%. A parent can fix it (prefs.vocabLv). Saved in eng.phon["v:level"].
    1: 5 easiest common + 5 next common · 2: 5 next common + 5 Year 3–4 · 3: 5 Year 3–4 + 5 Year 5–6 · 4: 5 Year 5–6 + 5 rich words */
-const DW_LEVELS={1:[["hf2","y2"],["y34"]],2:[["y2"],["y34"]],3:[["y34"],["y56"]],4:[["y56"],["rich"]]};
+const DW_LEVELS={1:[["y2"],["y34"]],2:[["y34"],["y56"]],3:[["y34","y56"],["y56","rich"]],4:[["y56"],["rich"]]}; // level 2: 4 Year 3–4 words + 6 Year 5–6 words (raised Dec 2026)
 function vocabLevel(){
   const fixed=+((B().prefs||{}).vocabLv)||0; if(fixed)return fixed;
   const E=B().eng, rec=(E.phon||{})["v:level"]||{lv:1}, t=today(); if(rec.date===t)return rec.lv||1;
@@ -46,7 +46,8 @@ const DW_EASY=["y1","hf"], DW_MID=["hf2","y2"];
 const DW_COMMON=new Set(DW_STAGES.filter(s=>[...DW_EASY,...DW_MID].includes(s.k)).flatMap(s=>s.words.map(w=>norm(w))));
 function dwPick(n){
   const start=(B().prefs||{}).dwStart||"y1"; if(start==="y34"||start==="y56")return dwPool().slice(0,n);
-  const have=new Set(words().map(w=>norm(w.w))), from=ks=>DW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words.map(w=>({w,s:s.k}))).filter((x,i,a)=>!have.has(norm(x.w))&&a.findIndex(y=>norm(y.w)===norm(x.w))===i);
+  const have=new Set(words().map(w=>norm(w.w))), from=ks=>DW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words.map(w=>({w,s:s.k}))).filter((x,i,a)=>!have.has(norm(x.w))&&a.findIndex(y=>norm(y.w)===norm(x.w))===i)
+    .map(x=>{let h=2166136261;for(const c of x.w){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return [x,h>>>0];}).sort((p,q)=>p[1]-q[1]).map(p=>p[0]); // a fixed mixed order (not alphabetical), the same on every device
   const L=DW_LEVELS[vocabLevel()]||DW_LEVELS[1];
   const easy=from(L[0]), mid=from(L[1]).filter(x=>!easy.some(e=>norm(e.w)===norm(x.w))), half=Math.round(n*.4); // 4 easier ones for confidence, 6 new harder ones
   let out=[...easy.slice(0,half),...mid.slice(0,n-Math.min(half,easy.length))];
@@ -56,7 +57,11 @@ function dwPick(n){
 /* Make today's daily words once a day (the same picks on every device: the lists are in a fixed order) */
 function ensureDailyWords(){
   const b=B(); if(!b||(b.prefs||{}).dwOff)return null;
-  const t=today(); if(b.eng.daily[t])return b.eng.daily[t];
+  const t=today();
+  { const ex=b.eng.daily[t]; // made before the harder mix and not started yet: make it again
+    if(ex&&!ex.v){const set=new Set((ex.words||[]).map(norm)),ws=wordsIn(b,t).filter(w=>set.has(norm(w.w)));
+      if(ws.every(w=>w.stage===0&&!(w.seen>0))){ws.filter(w=>!w.custom).forEach(w=>deleteWord(b,w.id));delete b.eng.daily[t];}else ex.v=1;} }
+  if(b.eng.daily[t])return b.eng.daily[t];
   /* a day missed or not finished: the words not learned yet move to today, and fewer new ones are added */
   let carried=[];
   for(let k=1;k<=7&&!carried.length;k++){const d=addDays(t,-k),old=b.eng.daily[d];if(!old)continue;
@@ -65,7 +70,7 @@ function ensureDailyWords(){
   const {added}=addWordsToBook(b,pick.map(x=>x.w),{date:t});
   for(const w of carried){w.list=t;w.u=Date.now();}
   const l=b.lists[t]; if(!l.title){l.title="Daily words";l.u=Date.now();}
-  b.eng.daily[t]={words:[...carried.map(w=>w.w),...pick.map(x=>x.w)],stage:(pick[0]||{}).s||"",...(carried.length?{carried:carried.length}:{}),u:Date.now()};
+  b.eng.daily[t]={v:2,words:[...carried.map(w=>w.w),...pick.map(x=>x.w)],stage:(pick[0]||{}).s||"",...(carried.length?{carried:carried.length}:{}),u:Date.now()};
   Store.save();
   if(typeof enrich==="function")Promise.all(added.map(w=>enrich(w).catch(()=>{}))).then(()=>Store.save());
   return b.eng.daily[t];

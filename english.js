@@ -34,7 +34,7 @@ DW_STAGES.push({k:"rich",name:"Rich vocabulary (Years 5–6)",words:DW_RICH});
 /* Vocabulary level (1–4): the mix of new words. It goes up after a week with 85%+ right in word practice and
    dictation (at least 40 answers), and down below 60%. A parent can fix it (prefs.vocabLv). Saved in eng.phon["v:level"].
    1: 5 easiest common + 5 next common · 2: 5 next common + 5 Year 3–4 · 3: 5 Year 3–4 + 5 Year 5–6 · 4: 5 Year 5–6 + 5 rich words */
-const DW_LEVELS={1:[["y2"],["y34"]],2:[["y34"],["y56"]],3:[["y34","y56"],["y56","rich"]],4:[["y56"],["rich"]]}; // level 2: 4 Year 3–4 words + 6 Year 5–6 words (raised Dec 2026)
+const DW_LEVELS={1:[["y2","c1"],["y34","c2"]],2:[["y34","c2"],["y56","c3"]],3:[["y56","c3"],["rich","c4","c5"]],4:[["c4","c5"],["c6","c7","c8"]]}; // level 2: 4 Year 3–4 / core 501–1000 + 6 Year 5–6 / core 1001–1500; the core stages c1–c8 come from corewords.js
 function vocabLevel(){
   const fixed=+((B().prefs||{}).vocabLv)||0; if(fixed)return fixed;
   const E=B().eng, rec=(E.phon||{})["v:level"]||{lv:1}, t=today(); if(rec.date===t)return rec.lv||1;
@@ -47,7 +47,7 @@ const DW_COMMON=new Set(DW_STAGES.filter(s=>[...DW_EASY,...DW_MID].includes(s.k)
 function dwPick(n){
   const start=(B().prefs||{}).dwStart||"y1"; if(start==="y34"||start==="y56")return dwPool().slice(0,n);
   const have=new Set(words().map(w=>norm(w.w))), from=ks=>DW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words.map(w=>({w,s:s.k}))).filter((x,i,a)=>!have.has(norm(x.w))&&a.findIndex(y=>norm(y.w)===norm(x.w))===i)
-    .map(x=>{let h=2166136261;for(const c of x.w){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return [x,h>>>0];}).sort((p,q)=>p[1]-q[1]).map(p=>p[0]); // a fixed mixed order (not alphabetical), the same on every device
+    .map(x=>{let h=2166136261;for(const c of x.w){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return [x,(/^c\d$/.test(x.s)?2**32:0)+(h>>>0)];}).sort((p,q)=>p[1]-q[1]).map(p=>p[0]); // a fixed mixed order (not alphabetical), the same on every device; the school word lists before the core words
   const L=DW_LEVELS[vocabLevel()]||DW_LEVELS[1];
   const easy=from(L[0]), mid=from(L[1]).filter(x=>!easy.some(e=>norm(e.w)===norm(x.w))), half=Math.round(n*.4); // 4 easier ones for confidence, 6 new harder ones
   let out=[...easy.slice(0,half),...mid.slice(0,n-Math.min(half,easy.length))];

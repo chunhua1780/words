@@ -83,6 +83,8 @@ details.list[open] .chev{transform:rotate(90deg)}
 <script src="units.js"></script>
 <script src="plan.js"></script>
 <script src="weekly.js"></script>
+<script src="core-list.js"></script>
+<script src="corewords.js"></script>
 <script src="must.js"></script>
 <script src="facts.js"></script>
 <script src="add20.js"></script>
@@ -253,6 +255,7 @@ function viewDash(){
     <div class="card stack">${reportHtml(B())}</div>
     ${planParent()}
     ${typeof weakTypesParent==="function"?weakTypesParent():""}
+    ${typeof cwPlanParent==="function"?cwPlanParent():""}
     ${schoolWordsBlock()}
     ${mustParent()}
     ${typeof w5Parent==="function"?w5Parent():""}

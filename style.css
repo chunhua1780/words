@@ -1379,3 +1379,4 @@ html.embed body{background:transparent}
 .rp-pc{padding:2px 8px;border-radius:8px}.rp-pc.g{background:#d3f9d8;color:#2b8a3e}.rp-pc.m{background:#fff3bf;color:#946200}.rp-pc.l{background:#ffe3e3;color:#c92a2a}
 .rp-tot td{border-top:2px solid var(--line,#ddd)}
 .rp-day td small{display:block}
+.cw-bar{position:relative;display:block;width:120px;height:10px;border-radius:5px;background:var(--soft,#eee);overflow:hidden}.cw-bar i,.cw-bar b{position:absolute;left:0;top:0;bottom:0}.cw-bar i{background:#b2f2bb}.cw-bar b{background:#2f9e44}

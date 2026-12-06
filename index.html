@@ -314,6 +314,7 @@ function soundOut(word,rowId){
   step();
 }
 function bindChunks(st){st.querySelectorAll(".chunk[data-say]").forEach(b=>b.onclick=()=>say(b.dataset.say,{fragment:true}));}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest(".fb-chunks .chunk[data-say]");if(b)say(b.dataset.say,{fragment:true});}); // chunks under a wrong answer
 /* Load the pronunciation dictionary once, then work out chunks and sounds for every saved word */
 let dictReady=null;
 function ensureDict(){
@@ -1188,12 +1189,26 @@ function tIntro(st,task){
 }
 
 /* Step 1: sound it out (phonics chunks, chunk colours, letter-by-letter spelling) */
+/* 词块 · word parts with meanings: prefixes and suffixes that help to remember a long word (trans · mis · sion) */
+const MORPH_PRE=[["inter","between"],["trans","across"],["super","above, more than"],["under","below, not enough"],["over","too much, above"],["anti","against"],["auto","self"],["micro","very small"],["tele","far"],["semi","half"],["dis","not, the opposite"],["mis","wrongly"],["pre","before"],["sub","under"],["non","not"],["re","again, back"],["un","not"],["im","not"],["in","not, into"],["il","not"],["ir","not"],["ex","out of"],["de","down, away"]];
+const MORPH_SUF=[["ation","makes a noun (an action)"],["ition","makes a noun"],["tion","makes a noun (shun)"],["sion","makes a noun (shun / zhun)"],["ssion","makes a noun (shun)"],["cian","a person who does it (shun)"],["ment","makes a noun"],["ness","makes a noun (a state)"],["ship","makes a noun (a state)"],["hood","makes a noun (a time or state)"],["ous","full of (adjective)"],["ious","full of (adjective)"],["ful","full of"],["less","without"],["able","can be done"],["ible","can be done"],["ance","makes a noun"],["ence","makes a noun"],["ancy","makes a noun"],["ency","makes a noun"],["ant","describing word / person"],["ent","describing word / person"],["ture","noun ending (cher)"],["sure","noun ending (zher)"],["ity","makes a noun (a quality)"],["ive","describing word"],["ise","makes a verb"],["ize","makes a verb"],["ly","how it is done (adverb)"],["ally","how it is done (adverb)"],["al","to do with"],["ial","to do with"],["er","a person / thing that does it, or more"],["or","a person who does it"],["est","the most"],["ing","doing it"],["ed","it happened (past)"]];
+function morphOf(word){
+  const w=String(word).toLowerCase(); if(w.length<6)return null; let pre=null,suf=null;
+  for(const [p,m] of MORPH_PRE)if(w.startsWith(p)&&w.length-p.length>=4){pre=[p,m];break;}
+  for(const [s,m] of MORPH_SUF.slice().sort((a,b)=>b[0].length-a[0].length))if(w.endsWith(s)&&w.length-s.length-(pre?pre[0].length:0)>=3){suf=[s,m];break;}
+  if(!pre&&!suf)return null;
+  const root=w.slice(pre?pre[0].length:0,suf?w.length-suf[0].length:w.length);
+  return [...(pre?[{t:pre[0],k:"pre",m:pre[1]}]:[]),{t:root,k:"root",m:"the main part"},...(suf?[{t:suf[0],k:"suf",m:suf[1]}]:[])];
+}
+function morphHtml(word){const p=morphOf(word);if(!p)return "";
+  return `<div class="morph"><span class="muted small">Word parts 词块：</span><span class="morph-w">${p.map(x=>`<b class="mp-${x.k}">${esc(x.t)}</b>`).join('<i>·</i>')}</span><div class="muted tiny">${p.filter(x=>x.k!=="root").map(x=>`${x.k==="pre"?esc(x.t)+"-":"-"+esc(x.t)} = ${esc(x.m)}`).join(" · ")}</div></div>`;}
 function tPreview(st,task,w){
   const tr=trickyOf(w.w);
   st.innerHTML=panes(`<div class="kind">Look · Listen · Sound it out</div>
     ${grid(w.w,{id:"pv"})}
     ${w.ipa?`<div class="ipa">${esc(w.ipa)}</div>`:""}
     ${chunkRow(w.w,"ck")}
+    ${morphHtml(w.w)}
     ${phon(w.w).c.length>1&&phon(w.w).st>=0?`<div class="stress-note">The underlined chunk is said a little louder.</div>`:""}`,
     `${sayBtns(w,{svg:"pv",sound:true})}
     ${tr.length?`<div class="tricky"><span class="muted small">Watch out for:</span>${tr.map(x=>`<div>${x}</div>`).join("")}</div>`:""}
@@ -1478,6 +1493,7 @@ function tDict(st,task,w){
       beep(false);say(w.w,{slow:true}); if(r.tries===1)logEngMiss(S.mode==="ddict"?"Dictation":"Spelling",w.w,ans);
       const canRetry=r.tries<3;
       $("#fb").innerHTML=(ans!==null?`<div class="fb no">${diffHtml(ans,w.w)}</div>`:`<div class="fb no">The correct spelling: ${grid(w.w,{id:"cg"})}</div>`)+
+        `<div class="fb-chunks"><span class="muted small">Remember it in chunks 分块记：</span>${chunkRow(w.w,"ckf")}${morphHtml(w.w)}</div>`+
         (canRetry?`<p class="muted">${method()==="write"?"Trace over the word once.":"Copy the correct spelling."} This word will come back later.</p>`:`<div style="margin-top:12px"><button class="btn primary big" id="go">Next</button></div>`);
       if(canRetry){copying=true;A.reset(method()==="write"?w.w:undefined);A.setLabel("I copied it");}
       else $("#go").onclick=next;

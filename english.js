@@ -59,7 +59,7 @@ function ensureDailyWords(){
   const b=B(); if(!b||(b.prefs||{}).dwOff)return null;
   const t=today();
   { const ex=b.eng.daily[t]; // made before the harder mix and not started yet: make it again
-    if(ex&&!ex.v){const set=new Set((ex.words||[]).map(norm)),ws=wordsIn(b,t).filter(w=>set.has(norm(w.w)));
+    if(ex&&(ex.v||0)<3){const set=new Set((ex.words||[]).map(norm)),ws=wordsIn(b,t).filter(w=>set.has(norm(w.w)));
       if(ws.every(w=>w.stage===0&&!(w.seen>0))){ws.filter(w=>!w.custom).forEach(w=>deleteWord(b,w.id));delete b.eng.daily[t];}else ex.v=1;} }
   if(b.eng.daily[t])return b.eng.daily[t];
   /* a day missed or not finished: the words not learned yet move to today, and fewer new ones are added */
@@ -70,7 +70,7 @@ function ensureDailyWords(){
   const {added}=addWordsToBook(b,pick.map(x=>x.w),{date:t});
   for(const w of carried){w.list=t;w.u=Date.now();}
   const l=b.lists[t]; if(!l.title){l.title="Daily words";l.u=Date.now();}
-  b.eng.daily[t]={v:2,words:[...carried.map(w=>w.w),...pick.map(x=>x.w)],stage:(pick[0]||{}).s||"",...(carried.length?{carried:carried.length}:{}),u:Date.now()};
+  b.eng.daily[t]={v:3,words:[...carried.map(w=>w.w),...pick.map(x=>x.w)],stage:(pick[0]||{}).s||"",...(carried.length?{carried:carried.length}:{}),u:Date.now()};
   Store.save();
   if(typeof enrich==="function")Promise.all(added.map(w=>enrich(w).catch(()=>{}))).then(()=>Store.save());
   return b.eng.daily[t];

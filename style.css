@@ -1380,3 +1380,9 @@ html.embed body{background:transparent}
 .rp-tot td{border-top:2px solid var(--line,#ddd)}
 .rp-day td small{display:block}
 .cw-bar{position:relative;display:block;width:120px;height:10px;border-radius:5px;background:var(--soft,#eee);overflow:hidden}.cw-bar i,.cw-bar b{position:absolute;left:0;top:0;bottom:0}.cw-bar i{background:#b2f2bb}.cw-bar b{background:#2f9e44}
+
+/* 词块 word parts (index.html) */
+.morph{margin-top:8px;text-align:center}.morph-w{font:800 26px var(--round,inherit);letter-spacing:.5px}.morph-w i{color:var(--muted);font-style:normal;margin:0 4px}
+.mp-pre{color:#1c7ed6}.mp-root{color:#2b2b2b}.mp-suf{color:#d6336c}
+.fb-chunks{margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.cw-sched{display:flex;flex-direction:column;gap:6px}.cw-ok{color:#2b8a3e}.cw-bad{color:#c92a2a}.cw-ph{padding:8px 10px;border-radius:10px;background:var(--soft,#f6f7fb);font-size:.9rem}

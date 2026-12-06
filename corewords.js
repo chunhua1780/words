@@ -67,6 +67,16 @@ function cwLaunch(){
   if(ws.length)return startSession("dict",ws.map(w=>w.id),{listDate:t});
 }
 
+/* ---------- the plan with dates: where she should be, and where she is ---------- */
+function cwSchedule(b,groups,have,learned,total){
+  const E=b.eng||(b.eng={}); E.phon=E.phon||{}; let st=E.phon["cw:start"];
+  if(!st){st=E.phon["cw:start"]={date:today(),learned,u:Date.now()};if(typeof Store!=="undefined"&&Store.save)Store.save();}
+  const days=Math.max(0,dayDiff(st.date,today())), expect=st.learned+days*10, diff=learned-expect;
+  const at=n=>{let c=0;for(const g of groups){c+=g.words.length;if(n<=c)return g.name;}return "全部完成";};
+  const months=[1,2,3,4,5,6].map(m=>{const d=new Date();d.setMonth(d.getMonth()+m);const n=Math.min(total,learned+Math.round((d-new Date())/864e5)*10);return [d,n];});
+  return `<div class="cw-sched"><div><b>计划进度</b>：从 ${esc(st.date)} 开始（当时已学 ${st.learned}），按每天 10 个，今天应该学到 ${expect} 个，实际 ${learned} 个 —— ${diff>=0?`<b class="cw-ok">比计划多 ${diff} 个 ✓</b>`:`<b class="cw-bad">比计划少 ${-diff} 个</b>（漏掉的天数会顺延，不会丢）`}</div>
+    <table class="plan-table"><thead><tr><th>到这个月</th><th>累计学会（目标）</th><th>完成</th></tr></thead><tbody>${months.map(([d,n])=>`<tr><td>${d.toLocaleDateString("zh-CN",{year:"numeric",month:"long"})}</td><td>${n.toLocaleString()}</td><td>${Math.round(n/total*100)}%</td></tr>`).join("")}</tbody></table></div>`;
+}
 /* ---------- the parent page: the plan ---------- */
 /* the Year 5 word lists live in english.js (child's page only), so the child's page saves the plan's lists for the parent page */
 function cwSavePlan(){
@@ -91,6 +101,9 @@ function cwPlanParent(){
       <div><b>Level ${lv||"–"}</b> <span class="muted small">${L?`稍简单：${L[0].map(nm).join("、")}；难一级：${L[1].map(nm).join("、")}`:""}</span></div>
       <div class="muted small">按每天 10 个，大约 ${days} 天（${done.toLocaleDateString("zh-CN",{year:"numeric",month:"long"})}）学完</div></div>
     ${tw?`<div class="small"><b>今天的新词：</b>${esc((tw.words||[]).join(", "))}</div>`:""}
+    ${cwSchedule(b,groups,have,learned,total)}
+    ${!CW_Y7&&typeof COURSE!=="undefined"&&typeof cState==="function"?(()=>{const sec=COURSE.filter(c=>["known","secure"].includes(cState(c))).length,nx=typeof cNext==="function"?cNext():null,left=COURSE.length-sec;
+      return `<div class="cw-ph"><b>拼读计划 · Phonics plan</b>：共 ${COURSE.length} 课（Year 1–6：基础发音 → 不同拼法 → 三到六年级的词尾和拼写规则 -tion、-sion、-ture、-ous、-able/-ible、-ance/-ence、ie/ei…）。已掌握 ${sec} 课，下一课：<b>${nx?esc(nx.g)+" ("+esc((SOUND_BY[nx.k]||{}).l||nx.k)+")":"全部完成"}</b>。每天一课，大约 ${left} 天学完。每课 5 步：复习 → 学新音 → 读 → 写 → 句子；连续两天 80% 以上才算掌握。</div>`;})():""}
     <table class="plan-table"><thead><tr><th>阶段</th><th>单词数</th><th>已学</th><th>很牢</th><th></th></tr></thead><tbody>${groups.map(row).join("")}</tbody></table>
     <div class="muted tiny">绿色 = 已学过（拼写练过），深绿 = 很牢（复习了 3 次以上都对）。</div>
   </div>`;

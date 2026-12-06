@@ -56,6 +56,18 @@ const SOUNDS=[
   {k:"dh",g:"Two letters, one sound",l:"th (this)",sp:[["th","this"]]},
   {k:"ng",g:"Two letters, one sound",l:"ng",sp:[["ng","sing"],["n","pink"]]},
   {k:"zh",g:"Two letters, one sound",l:"zh",sp:[["s","treasure"],["si","vision"]]},
+  // word endings and patterns (Years 3–6)
+  {k:"shun",g:"Word endings (Years 3–6)",l:"shun",tz:"-tion 等结尾",sp:[["tion","station"],["sion","tension"],["ssion","mission"],["cian","musician"]]},
+  {k:"zhun",g:"Word endings (Years 3–6)",l:"zhun",tz:"-sion (vision)",sp:[["sion","vision"]]},
+  {k:"chur",g:"Word endings (Years 3–6)",l:"cher",tz:"-ture",sp:[["ture","picture"]]},
+  {k:"zhur",g:"Word endings (Years 3–6)",l:"zher",tz:"-sure",sp:[["sure","treasure"]]},
+  {k:"us",g:"Word endings (Years 3–6)",l:"us",tz:"-ous",sp:[["ous","famous"]]},
+  {k:"shus",g:"Word endings (Years 3–6)",l:"shus",tz:"-cious / -tious",sp:[["cious","delicious"],["tious","cautious"]]},
+  {k:"shul",g:"Word endings (Years 3–6)",l:"shul",tz:"-cial / -tial",sp:[["cial","special"],["tial","partial"]]},
+  {k:"ubul",g:"Word endings (Years 3–6)",l:"uh bul",tz:"-able / -ible",sp:[["able","comfortable"],["ible","possible"]]},
+  {k:"unt",g:"Word endings (Years 3–6)",l:"unt",tz:"-ant / -ent",sp:[["ant","important"],["ent","confident"]]},
+  {k:"unse",g:"Word endings (Years 3–6)",l:"unce",tz:"-ance / -ence",sp:[["ance","importance"],["ence","confidence"]]},
+  {k:"ul",g:"Word endings (Years 3–6)",l:"ul",tz:"-le / -el / -al",sp:[["le","table"],["el","camel"],["al","metal"]]},
 ];
 const SOUND_BY=Object.fromEntries(SOUNDS.map(s=>[s.k,s]));
 /* words split into sound tiles: letters:sound (the sound is only written where the letters could mean another sound) */

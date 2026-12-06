@@ -10,7 +10,11 @@ const CW_STAGES=[...Array(8)].map((_,i)=>({k:"c"+(i+1),name:`Core words ${i*500+
 const CW_Y7=typeof PAPER_TYPES!=="undefined";
 if(typeof DW_STAGES!=="undefined")for(const s of CW_STAGES)DW_STAGES.push({...s,words:s.words.slice()}); // Year 5: into english.js (as arrays, like its own lists)
 /* Year 7 levels: [easier stages, harder stages] */
-const CW_LEVELS={1:[["c2"],["c3","c4"]],2:[["c3"],["c4","c5"]],3:[["c4","c5"],["c6","c7"]],4:[["c6"],["c7","c8"]]};
+const CW_LEVELS={1:[["c3"],["c5","c6"]],2:[["c4"],["c6","c7"]],3:[["c5"],["c7","c8"]],4:[["c6"],["c8"]]}; // raised Dec 2026: Year 7 found the first stages too easy
+/* Year 7: spelling-worthy words only: easier ones 6+ letters, harder ones 7+, and no plain plural / -ing / -ed form of a word already in the list */
+const CW_SET=new Set(CORE_WORDS);
+const cwBase=w=>[w.replace(/s$/,""),w.replace(/es$/,""),w.replace(/ies$/,"y"),w.replace(/ing$/,""),w.replace(/ing$/,"e"),w.replace(/ed$/,""),w.replace(/ed$/,"e"),w.replace(/ied$/,"y")].some(x=>x!==w&&CW_SET.has(x));
+const cwGood=(w,min)=>w.length>=min&&!cwBase(w);
 const cwHash=w=>{let h=2166136261;for(const c of w){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
 function cwLevel(){
   const fixed=+((B().prefs||{}).coreLv)||0; if(fixed)return fixed;
@@ -21,8 +25,8 @@ function cwLevel(){
 }
 function cwPick(n=10){
   const have=new Set(Object.values(B().words).map(w=>norm(w.w))), L=CW_LEVELS[cwLevel()];
-  const from=ks=>CW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words).filter(w=>!have.has(norm(w))).sort((a,b)=>cwHash(a)-cwHash(b));
-  const easy=from(L[0]), hard=from(L[1]).filter(w=>!easy.includes(w)), ne=Math.round(n*.4);
+  const from=(ks,min)=>CW_STAGES.filter(s=>ks.includes(s.k)).flatMap(s=>s.words).filter(w=>!have.has(norm(w))&&cwGood(w,min)).sort((a,b)=>cwHash(a)-cwHash(b));
+  const easy=from(L[0],6), hard=from(L[1],7).filter(w=>!easy.includes(w)), ne=Math.round(n*.3); // 3 easier + 7 harder
   let out=[...easy.slice(0,ne),...hard.slice(0,n-Math.min(ne,easy.length))];
   if(out.length<n)out=[...out,...CW_STAGES.flatMap(s=>s.words).filter(w=>!have.has(norm(w))&&!out.includes(w))].slice(0,n);
   return out.slice(0,n);
@@ -30,13 +34,17 @@ function cwPick(n=10){
 /* Year 7: the day's 10 core words (words not learned on an earlier day move to today, as on the Year 5 site) */
 function cwDaily(){
   const b=B(); if(!b||!CW_Y7||(b.prefs||{}).coreOff)return null; b.eng.daily=b.eng.daily||{};
-  const t=today(); if(b.eng.daily[t])return b.eng.daily[t];
+  const t=today();
+  { const ex=b.eng.daily[t]; // made with the easier mix and not started yet: make it again
+    if(ex&&(ex.v||0)<3){const set=new Set((ex.words||[]).map(norm)),ws=wordsIn(b,t).filter(w=>set.has(norm(w.w))&&w.core);
+      if(ws.length&&ws.every(w=>w.stage===0&&!(w.seen>0))){ws.forEach(w=>deleteWord(b,w.id));delete b.eng.daily[t];}else ex.v=3;} }
+  if(b.eng.daily[t])return b.eng.daily[t];
   let carried=[];
   for(let k=1;k<=7&&!carried.length;k++){const d=addDays(t,-k),old=b.eng.daily[d];if(!old)continue;const set=new Set((old.words||[]).map(norm));carried=wordsIn(b,d).filter(w=>set.has(norm(w.w))&&w.stage===0).slice(0,10);break;}
   const pick=cwPick(10-carried.length);
   const {added}=addWordsToBook(b,pick,{date:t}); const l=b.lists[t]; if(!l.title){l.title="Core words 核心单词";l.u=Date.now();}
   for(const w of carried){w.list=t;w.u=Date.now();} for(const w of added){w.core=true;}
-  b.eng.daily[t]={v:2,words:[...carried.map(w=>w.w),...pick],...(carried.length?{carried:carried.length}:{}),u:Date.now()};
+  b.eng.daily[t]={v:3,words:[...carried.map(w=>w.w),...pick],...(carried.length?{carried:carried.length}:{}),u:Date.now()};
   Store.save(); if(typeof enrich==="function")Promise.all(added.map(w=>enrich(w).catch(()=>{}))).then(()=>Store.save());
   return b.eng.daily[t];
 }
@@ -78,7 +86,7 @@ function cwPlanParent(){
   const lv=CW_Y7?cwLevel():(typeof vocabLevel==="function"?vocabLevel():saved.lv||null), L=CW_Y7?CW_LEVELS[lv]:(typeof DW_LEVELS!=="undefined"?DW_LEVELS[lv]:saved.L||null);
   const nm=k=>(groups.find(g=>g.k===k)||{}).name||k, t=today(), tw=(b.eng.daily||{})[t];
   return `<div class="card stack no-zh"><h3 style="margin:0">${ic("book")} 单词计划 · Word plan</h3>
-    <div class="muted small">目标：把 ${total.toLocaleString()} 个${CW_Y7?"核心英语单词":"基础单词（英国 Year 2–6 必会单词 + 最常用的 4,000 个核心词）"}都学会。每天 10 个从没学过的新词：4 个稍简单（建立信心）+ 6 个难一级；最近 7 天拼写正确率 ≥80% 自动升一级，<60% 降一级。学过的词按 1、3、7、14…天的间隔复习听写。</div>
+    <div class="muted small">目标：把 ${total.toLocaleString()} 个${CW_Y7?"核心英语单词":"基础单词（英国 Year 2–6 必会单词 + 最常用的 4,000 个核心词）"}都学会。每天 10 个从没学过的新词：${CW_Y7?"3 个稍简单 + 7 个难一级（稍简单的至少 6 个字母，难的至少 7 个字母，不出复数、-ing、-ed 形式）":"4 个稍简单（建立信心）+ 6 个难一级"}；最近 7 天拼写正确率 ≥80% 自动升一级，<60% 降一级。学过的词按 1、3、7、14…天的间隔复习听写。</div>
     <div class="row" style="gap:16px;flex-wrap:wrap"><div><b style="font-size:1.4rem">${learned.toLocaleString()}</b> <span class="muted small">/ ${total.toLocaleString()} 已学</span></div>
       <div><b>Level ${lv||"–"}</b> <span class="muted small">${L?`稍简单：${L[0].map(nm).join("、")}；难一级：${L[1].map(nm).join("、")}`:""}</span></div>
       <div class="muted small">按每天 10 个，大约 ${days} 天（${done.toLocaleDateString("zh-CN",{year:"numeric",month:"long"})}）学完</div></div>

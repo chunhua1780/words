@@ -102,7 +102,11 @@ function diaryMarked(txt,fix){
   }).join("");
 }
 /* the corrected words go into spelling practice: today's word list (and today's new words on the Year 5 site) */
+let DV_OKW=null;
 function diaryAddWords(list){
+  /* only real, useful words (4+ letters, in the 20,000 most common words where that list exists): the spelling check can guess a wrong correction for a typo */
+  if(typeof COMMON_WORDS!=="undefined"&&!DV_OKW)DV_OKW=new Set(String(COMMON_WORDS).split(" ").slice(0,20000));
+  list=list.filter(w=>String(w).length>=4&&(!DV_OKW||DV_OKW.has(String(w).toLowerCase())));
   const b=B(), t=today(), have=new Map(wordsOf(b).map(w=>[norm(w.w),w])), fresh=[], again=[];
   for(const w of list){const o=have.get(norm(w));if(o){if(o.stage>0){o.due=t;o.u=Date.now();}again.push(w);}else fresh.push(w);}
   if(fresh.length){const r=addWordsToBook(b,fresh,{date:t});const l=b.lists[t];if(l&&!l.title){l.title="Diary words";l.u=Date.now();}

@@ -1,0 +1,277 @@
+#!/bin/sh
+# netlimit: one shared internet-time limit for all the children's devices (ImmortalWrt / OpenWrt with nftables).
+#
+#   netlimit tick     run every minute by cron: counts the minutes, starts the rests, blocks when the day is used up
+#   netlimit apply    set up the nftables table and block or unblock now (boot, after a change)
+#   netlimit status   print the status as JSON
+#   netlimit cgi      the web API (called by /www/cgi-bin/netlimit)
+#
+# Rules: the children's devices share one pool of time. A minute counts when any of them uses the internet in it.
+#   Weekdays 90 minutes, weekends 180 (plus bonus minutes the parent gives). After 30 minutes in a row of use,
+#   every device is cut off for a 15-minute rest. A natural break of 15 minutes or more also restarts the 30.
+# Settings: /etc/config/netlimit. Bonus minutes and requests: /etc/netlimit/. Running state: /tmp, copied to flash
+# every 5 minutes so that switching the router off and on does not give the time back.
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+PERS=/etc/netlimit
+STATE=$PERS/state
+TSTATE=/tmp/netlimit.state
+BONUS=$PERS/bonus
+REQS=$PERS/requests
+LOCK=/var/lock/netlimit
+T="inet netlimit"
+
+mkdir -p $PERS
+touch $BONUS $REQS
+
+cfg(){ v=$(uci -q get netlimit.main.$1); echo "${v:-$2}"; }
+isnum(){ case "$1" in ''|*[!0-9]*) return 1;; esac; [ ${#1} -le 7 ]; }
+
+load_cfg(){
+	ENABLED=$(cfg enabled 1); WEEKDAY=$(cfg weekday 90); WEEKEND=$(cfg weekend 180)
+	SESSION=$(cfg session 30); RESTM=$(cfg rest 15); THR=$(cfg threshold_kb 300)
+	NOW=$(date +%s); TODAY=$(date +%Y-%m-%d); DOW=$(date +%u)
+	if [ "$DOW" -ge 6 ]; then BASE=$WEEKEND; else BASE=$WEEKDAY; fi
+	BON=$(awk -v d="$TODAY" '$1==d{s+=$2}END{print s+0}' $BONUS)
+	QUOTA=$((BASE+BON)); [ $QUOTA -lt 0 ] && QUOTA=0
+	MACS=$(uci -q show netlimit | sed -n "s/^netlimit\.[^.]*\.mac='\(.*\)'$/\1/p" | tr 'A-F' 'a-f')
+}
+
+load_state(){
+	DAY=""; USED=0; RUNM=0; IDLE=0; REST=0; HOLD=0; FREE=0; SAVED=0
+	if [ -f $TSTATE ]; then . $TSTATE; elif [ -f $STATE ]; then . $STATE; fi
+	if [ "$DAY" != "$TODAY" ]; then
+		DAY=$TODAY; USED=0; RUNM=0; IDLE=0; REST=0; SAVED=0
+		# keep two weeks of bonus minutes and requests
+		old=$(date -d @$((NOW-14*86400)) +%Y-%m-%d 2>/dev/null)
+		[ -n "$old" ] && { awk -v o="$old" '$1>=o' $BONUS > $BONUS.n && mv $BONUS.n $BONUS
+			awk -F'|' -v o="$old" '$3>=o' $REQS > $REQS.n && mv $REQS.n $REQS; }
+	fi
+}
+
+save_state(){
+	cat > $TSTATE <<EOF
+DAY=$DAY
+USED=$USED
+RUNM=$RUNM
+IDLE=$IDLE
+REST=$REST
+HOLD=$HOLD
+FREE=$FREE
+SAVED=$SAVED
+EOF
+	if [ "$1" = force ] || [ $((NOW-SAVED)) -ge 300 ]; then
+		SAVED=$NOW; sed -i "s/^SAVED=.*/SAVED=$SAVED/" $TSTATE; cp $TSTATE $STATE.n && mv $STATE.n $STATE
+	fi
+}
+
+mode(){
+	if [ "$ENABLED" != 1 ]; then MODE=off
+	elif [ $FREE -gt $NOW ]; then MODE=free
+	elif [ $HOLD -gt $NOW ]; then MODE=hold
+	elif [ $USED -ge $QUOTA ]; then MODE=done
+	elif [ $REST -gt $NOW ]; then MODE=rest
+	else MODE=ok; fi
+}
+
+nft_setup(){
+	nft list table $T >/dev/null 2>&1 && return 0
+	nft -f - <<'EOF'
+table inet netlimit {
+	set kids  { type ether_addr; }
+	set kids4 { type ipv4_addr; }
+	set kids6 { type ipv6_addr; }
+	set blk   { type ether_addr; }
+	set blk4  { type ipv4_addr; }
+	set blk6  { type ipv6_addr; }
+	counter bytes_up { }
+	counter bytes_down { }
+	chain gate {
+		type filter hook forward priority filter - 5; policy accept;
+		ether saddr @blk reject with icmpx type admin-prohibited
+		ip daddr @blk4 drop
+		ip6 daddr @blk6 drop
+		ether saddr @kids counter name "bytes_up"
+		ip daddr @kids4 counter name "bytes_down"
+		ip6 daddr @kids6 counter name "bytes_down"
+	}
+}
+EOF
+}
+
+# put the children's MACs and their current addresses into the sets; fill the block sets when blocked
+sync_sets(){
+	m=$(echo $MACS | tr ' ' ','); v4=""; v6=""
+	if [ -n "$MACS" ]; then
+		for mac in $MACS; do
+			a=$(ip -4 neigh show | awk -v m="$mac" 'tolower($0)~("lladdr "m){print $1}')
+			b=$(awk -v m="$mac" 'tolower($2)==m{print $3}' /tmp/dhcp.leases 2>/dev/null)
+			c=$(ip -6 neigh show | awk -v m="$mac" 'tolower($0)~("lladdr "m){print $1}')
+			v4="$v4 $a $b"; v6="$v6 $c"
+		done
+	fi
+	v4=$(echo $v4 | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')
+	v6=$(echo $v6 | tr ' ' '\n' | sort -u | tr '\n' ',' | sed 's/,$//')
+	{
+		echo "flush set $T kids"; echo "flush set $T kids4"; echo "flush set $T kids6"
+		echo "flush set $T blk"; echo "flush set $T blk4"; echo "flush set $T blk6"
+		[ -n "$m" ] && echo "add element $T kids { $m }"
+		[ -n "$v4" ] && echo "add element $T kids4 { $v4 }"
+		[ -n "$v6" ] && echo "add element $T kids6 { $v6 }"
+		if [ "$1" = block ]; then
+			[ -n "$m" ] && echo "add element $T blk { $m }"
+			[ -n "$v4" ] && echo "add element $T blk4 { $v4 }"
+			[ -n "$v6" ] && echo "add element $T blk6 { $v6 }"
+		fi
+	} | nft -f -
+}
+
+enforce(){ nft_setup; mode; case $MODE in hold|done|rest) sync_sets block;; *) sync_sets;; esac; }
+
+# bytes the children's devices moved since the last read (and start again from 0)
+bytes(){
+	u=$(nft reset counter $T bytes_up 2>/dev/null | sed -n 's/.*bytes \([0-9]*\).*/\1/p')
+	d=$(nft reset counter $T bytes_down 2>/dev/null | sed -n 's/.*bytes \([0-9]*\).*/\1/p')
+	echo $(( ${u:-0} + ${d:-0} ))
+}
+
+tick(){
+	lock $LOCK; load_cfg; load_state; nft_setup
+	B=$(bytes); mode
+	if [ $MODE = ok ] && [ $B -ge $((THR*1024)) ]; then
+		USED=$((USED+1)); RUNM=$((RUNM+1)); IDLE=0
+		[ $RUNM -ge $SESSION ] && { REST=$((NOW+RESTM*60)); RUNM=0; save_state force; }
+	elif [ $MODE = ok ] || [ $MODE = free ] || [ $MODE = off ]; then
+		IDLE=$((IDLE+1)); [ $IDLE -ge $RESTM ] && RUNM=0
+	else
+		RUNM=0; IDLE=0   # resting, blocked or out of time: the 30 starts again afterwards
+	fi
+	enforce; save_state; lock -u $LOCK
+}
+
+apply(){ lock $LOCK; load_cfg; load_state; enforce; save_state force; lock -u $LOCK; }
+
+status(){
+	. /usr/share/libubox/jshn.sh
+	load_cfg; load_state; mode
+	LEFT=$((QUOTA-USED)); [ $LEFT -lt 0 ] && LEFT=0
+	json_init
+	json_add_string mode "$MODE"; json_add_int now $NOW; json_add_string day "$TODAY"; json_add_string lan "$(uci -q get network.lan.ipaddr | cut -d/ -f1)"
+	json_add_int used $USED; json_add_int quota $QUOTA; json_add_int base $BASE; json_add_int bonus $BON; json_add_int left $LEFT
+	json_add_int run $RUNM; json_add_int session $SESSION; json_add_int rest $RESTM
+	json_add_int rest_until $REST; json_add_int hold_until $HOLD; json_add_int free_until $FREE
+	json_add_int weekday $WEEKDAY; json_add_int weekend $WEEKEND; json_add_int threshold_kb $THR
+	json_add_boolean enabled $([ "$ENABLED" = 1 ] && echo 1 || echo 0)
+	json_add_array devices
+	for s in $(uci -q show netlimit | sed -n "s/^netlimit\.\([^.=]*\)=device$/\1/p"); do
+		mac=$(uci -q get netlimit.$s.mac | tr 'A-F' 'a-f'); name=$(uci -q get netlimit.$s.name)
+		ip=$(awk -v m="$mac" 'tolower($2)==m{print $3}' /tmp/dhcp.leases 2>/dev/null | head -1)
+		on=$(ip neigh show | awk -v m="$mac" 'tolower($0)~("lladdr "m) && /REACHABLE|DELAY|PROBE/{print 1; exit}')
+		json_add_object; json_add_string mac "$mac"; json_add_string name "$name"; json_add_string ip "$ip"
+		json_add_boolean online ${on:-0}; json_close_object
+	done
+	json_close_array
+	json_add_array bonuses
+	awk -v d="$TODAY" '$1==d' $BONUS | while read -r d mn note; do
+		json_add_object; json_add_int min "$mn"; json_add_string note "$note"; json_close_object; done
+	json_close_array
+	json_add_array requests
+	while IFS='|' read -r id t d mn st why; do
+		[ "$d" = "$TODAY" ] || [ "$st" = wait ] || continue
+		json_add_object; json_add_string id "$id"; json_add_int t "$t"; json_add_int min "$mn"
+		json_add_string status "$st"; json_add_string why "$why"; json_close_object
+	done < $REQS
+	json_close_array
+	[ "$1" = full ] && {
+		json_add_array clients
+		while read -r exp mac ip host rest; do
+			json_add_object; json_add_string mac "$mac"; json_add_string ip "$ip"; json_add_string name "$host"; json_close_object
+		done < /tmp/dhcp.leases
+		json_close_array; }
+	json_dump
+}
+
+# ---------- web API ----------
+# Read by anyone on the home network: status, and "request" (a child asks for more time).
+# Everything else needs the parent token (made at install, kept in the parent's Family page).
+urldec(){ sed 's/\\//g; s/+/ /g; s/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g' | { read -r l; printf '%b' "$l"; }; }
+clean(){ tr -d '\000-\037|"\\<>' | cut -c1-${1:-60}; }
+param(){ echo "$QS" | tr '&' '\n' | sed -n "s/^$1=//p" | head -1 | urldec; }
+
+cgi(){
+	ORIGIN=$(cfg origin "https://chunhua1780.github.io")
+	out(){ echo "Status: $1"; echo "Content-Type: application/json; charset=utf-8"; echo "Cache-Control: no-store"
+		[ -n "$ORIGIN" ] && [ "$ORIGIN" != none ] && { echo "Access-Control-Allow-Origin: $ORIGIN"; echo "Vary: Origin"; }
+		echo; }
+	fail(){ out "$1"; printf '{"error":"%s"}\n' "$2"; exit 0; }
+	if [ "$REQUEST_METHOD" = OPTIONS ]; then
+		out "204 No Content"; exit 0
+	fi
+	QS="$QUERY_STRING"
+	if [ "$REQUEST_METHOD" = POST ]; then
+		n=${CONTENT_LENGTH:-0}; isnum "$n" || n=0; [ $n -gt 4096 ] && fail "413 Too Large" too_big
+		[ $n -gt 0 ] && QS="$(head -c $n)"
+	fi
+	A=$(param a | clean 20)
+	TOK=$(cfg token "")
+	parent(){ [ -n "$TOK" ] && [ "$(param token | clean 80)" = "$TOK" ]; }
+	case "$A" in
+		""|status) parent && { out "200 OK"; status full; exit 0; }; out "200 OK"; status; exit 0;;
+		request)
+			[ "$REQUEST_METHOD" = POST ] || fail "405 Method Not Allowed" post_only
+			mn=$(param min); isnum "$mn" && [ $mn -ge 5 ] && [ $mn -le 120 ] || fail "400 Bad Request" bad_min
+			why=$(param why | clean 80)
+			lock $LOCK
+			[ $(grep -c '|wait|' $REQS) -ge 3 ] && { lock -u $LOCK; fail "429 Too Many Requests" too_many; }
+			now=$(date +%s); echo "$now$$|$now|$(date +%Y-%m-%d)|$mn|wait|$why" >> $REQS
+			lock -u $LOCK; out "200 OK"; status; exit 0;;
+	esac
+	[ "$REQUEST_METHOD" = POST ] || fail "405 Method Not Allowed" post_only
+	parent || fail "403 Forbidden" bad_token
+	lock $LOCK; load_cfg; load_state
+	case "$A" in
+		bonus)
+			mn=$(param min | sed 's/^-//'); isnum "$mn" && [ $mn -le 600 ] || { lock -u $LOCK; fail "400 Bad Request" bad_min; }
+			case "$(param min)" in -*) mn=-$mn;; esac
+			echo "$TODAY $mn $(param note | clean 40 | tr ' ' '_')" >> $BONUS;;
+		decide)
+			id=$(param id | tr -cd '0-9'); ok=$(param ok); mn=$(param min)
+			line=$(grep "^$id|" $REQS | head -1); [ -n "$id" ] && [ -n "$line" ] || { lock -u $LOCK; fail "404 Not Found" no_request; }
+			isnum "$mn" && [ $mn -le 600 ] || mn=$(echo "$line" | cut -d'|' -f4)
+			if [ "$ok" = 1 ]; then st=ok; echo "$TODAY $mn 申请:$(echo "$line" | cut -d'|' -f6 | tr ' ' '_' | cut -c1-30)" >> $BONUS; else st=no; fi
+			awk -F'|' -v OFS='|' -v id="$id" -v st="$st" -v mn="$mn" '$1==id{$5=st; if(st=="ok")$4=mn}1' $REQS > $REQS.n && mv $REQS.n $REQS;;
+		hold)  mn=$(param min); isnum "$mn" || mn=0; if [ $mn -gt 0 ]; then HOLD=$((NOW+mn*60)); FREE=0; else HOLD=0; fi;;
+		free)  mn=$(param min); isnum "$mn" || mn=0; if [ $mn -gt 0 ]; then FREE=$((NOW+mn*60)); HOLD=0; else FREE=0; fi;;
+		unrest) REST=0; RUNM=0;;
+		config)
+			for k in weekday:0:1440 weekend:0:1440 session:5:600 rest:1:240 threshold_kb:10:100000; do
+				n=${k%%:*}; r=${k#*:}; lo=${r%%:*}; hi=${r#*:}; v=$(param $n)
+				[ -n "$v" ] || continue
+				isnum "$v" && [ $v -ge $lo ] && [ $v -le $hi ] || { lock -u $LOCK; fail "400 Bad Request" "bad_$n"; }
+				uci set netlimit.main.$n=$v
+			done
+			e=$(param enabled); [ "$e" = 0 ] || [ "$e" = 1 ] && uci set netlimit.main.enabled=$e
+			uci commit netlimit;;
+		dev_add)
+			mac=$(param mac | tr 'A-F' 'a-f'); name=$(param name | clean 30)
+			echo "$mac" | grep -qE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || { lock -u $LOCK; fail "400 Bad Request" bad_mac; }
+			uci -q show netlimit | grep -q "mac='$mac'" || { s=$(uci add netlimit device); uci set netlimit.$s.mac=$mac; }
+			s=$(uci -q show netlimit | sed -n "s/^netlimit\.\([^.]*\)\.mac='$mac'$/\1/p" | head -1)
+			uci set netlimit.$s.name="${name:-$mac}"; uci commit netlimit;;
+		dev_del)
+			mac=$(param mac | tr 'A-F' 'a-f')
+			s=$(uci -q show netlimit | sed -n "s/^netlimit\.\([^.]*\)\.mac='$mac'$/\1/p" | head -1)
+			[ -n "$s" ] && uci delete netlimit.$s && uci commit netlimit;;
+		*) lock -u $LOCK; fail "400 Bad Request" unknown_action;;
+	esac
+	load_cfg; enforce; save_state force; lock -u $LOCK
+	out "200 OK"; status full
+}
+
+case "$1" in
+	tick) tick;;
+	apply) apply;;
+	status) status full;;
+	cgi) cgi;;
+	*) echo "usage: netlimit tick|apply|status|cgi" >&2; exit 1;;
+esac

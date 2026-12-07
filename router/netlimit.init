@@ -1,0 +1,6 @@
+#!/bin/sh /etc/rc.common
+# netlimit: set up the children's internet-time limit at boot (counting is done every minute by cron)
+START=99
+start(){ /usr/sbin/netlimit apply; }
+reload(){ /usr/sbin/netlimit apply; }
+stop(){ nft delete table inet netlimit 2>/dev/null; }

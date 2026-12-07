@@ -57,6 +57,7 @@ function cuGet(t){return dayOf("test-"+t);}
 <script src="diary.js"></script>
 <script src="report.js"></script>
 <script src="must.js"></script>
+<script src="net.js"></script>
 <script>
 const SITES={y5:{label:"Year 5 site (Wendy)",parent:"https://chunhua1780.github.io/words/parent.html",kid:"https://chunhua1780.github.io/words/",kc:"var(--c-pink)",
              items:["words","dict","phonics","read","write","maths","facts","calc","test","fix"]},
@@ -141,19 +142,24 @@ function render(){
     ${editing?`<div class="card stack"><b>The children’s logins</b><div class="muted small">The same usernames and passwords the children use. Kept only on this device; this page only reads.</div>
       <div class="acc-form">${ACC.map((a,i)=>`<div class="acc-row"><input data-f="name" data-i="${i}" value="${esc(a.name)}" placeholder="Name"><select data-f="kind" data-i="${i}">${Object.entries(SITES).map(([k,s])=>`<option value="${k}" ${a.kind===k?"selected":""}>${esc(s.label)}</option>`).join("")}</select>
         <input data-f="user" data-i="${i}" value="${esc(a.user)}" placeholder="Username" autocapitalize="none" autocorrect="off"><input data-f="pass" data-i="${i}" value="${esc(a.pass)}" placeholder="Password" type="text" autocapitalize="none" autocorrect="off"></div>`).join("")}</div>
+      <div class="stack" style="gap:6px"><b>Router code · 路由器连接码</b><div class="muted small">For the internet-time limits on the home router. Paste the whole code; it stays on this device only. · 整段粘贴，只存在这台设备上。</div>
+        <input id="fNet" value="${esc(netCode())}" placeholder="Paste the router code" autocapitalize="none" autocorrect="off" style="font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--fg)"></div>
       <div class="row" style="gap:8px"><button class="btn primary" id="fSave">Save and load</button><button class="btn" id="fDev">用这台设备上已登录的账号</button></div><div class="muted small">用户名不分大小写；密码要和孩子登录时完全一样。</div></div>`:""}
     ${ok?`<div class="fam-tabs"><button class="${FTAB==="all"?"on":""}" data-tab="all">总览 · Overview</button>${ACC.map((a,i)=>a.user?`<button class="${FTAB===i?"on":""}" data-kid="${i}">${esc(a.name)} · 全部详情</button>`:"").join("")}</div>`:""}
+    ${FTAB==="all"||!ok?`<div id="netBox" style="margin-bottom:18px">${netHtml()}</div>`:""}
     ${!ok?`<div class="card muted">Tap “Accounts” and enter both children’s logins.</div>`
       :FTAB==="all"?`<div class="fam-grid">${ACC.map(kidCard).join("")}</div>`
       :`<div class="fam-detail"><div class="muted small">${esc(ACC[FTAB].name)} 的全部学习情况：成绩和趋势、错题（具体题目和孩子的答案）、常拼错的单词、阅读、每篇作文/日记全文和 AI 评分、本周计划和 AI 建议、给孩子的建议、每周听写生字、今日必做设置。往下滑都能看到；在这里改的设置会直接生效。 <a href="${PARENT_REL[ACC[FTAB].kind]}" target="_blank" rel="noopener">在新页面打开 ↗</a></div>
         <iframe id="famIf" src="${PARENT_REL[ACC[FTAB].kind]}?embed=1" title="${esc(ACC[FTAB].name)} parent page" scrolling="no" style="width:100%;height:2400px;border:0;display:block"></iframe></div>`}`;
   document.querySelectorAll("[data-kid]").forEach(b=>b.onclick=()=>openKid(+b.dataset.kid,b.dataset.goto));
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{FTAB="all";render();});
-  document.getElementById("fRefresh").onclick=loadAll; reportBind(document.getElementById("app"));
+  document.getElementById("fRefresh").onclick=()=>{loadAll();netLoad();}; netPaint(); reportBind(document.getElementById("app"));
   document.getElementById("fEdit").onclick=()=>{editing=!editing;render();};
   const sv=document.getElementById("fSave");
   if(sv)sv.onclick=()=>{document.querySelectorAll("[data-f]").forEach(e=>{ACC[+e.dataset.i][e.dataset.f]=e.value.trim();});
-    try{localStorage.setItem("fam-acc",JSON.stringify(ACC));}catch(e){} editing=false; loadAll();};
+    try{localStorage.setItem("fam-acc",JSON.stringify(ACC));}catch(e){}
+    const nc=document.getElementById("fNet"); if(nc&&nc.value.trim()!==netCode()&&!netSetCode(nc.value))return;
+    editing=false; loadAll(); netLoad();};
   const dv=document.getElementById("fDev");
   if(dv)dv.onclick=()=>{const g=k=>{try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}};
     const found={y5:g("ws-session"),y7:g("y7-session")};let n=0;
@@ -161,7 +167,7 @@ function render(){
     if(!n){alert("这台设备上没有找到孩子已登录的账号。请在孩子平时用的设备上打开这个页面再点。");return;}
     render();};
 }
-render(); if(ACC.some(a=>a.user&&a.pass))loadAll();
+render(); if(ACC.some(a=>a.user&&a.pass))loadAll(); netLoad();
 setInterval(()=>{if(!editing&&FTAB==="all"&&document.visibilityState==="visible")loadAll();},120000);
 </script>
 <script src="zhui.js"></script>

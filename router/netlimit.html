@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>上网时间</title>
+<style>
+  :root{--bg:#eef1f5;--paper:#fff;--fg:#1d2433;--muted:#6b7385;--green:#2e8b57;--orange:#c96d14;--red:#d1453b;--blue:#2f6fd6}
+  @media(prefers-color-scheme:dark){:root{--bg:#14171d;--paper:#1f232b;--fg:#e9ecf2;--muted:#9aa2b3;--green:#5cc68a;--orange:#f0a95e;--red:#f07a70;--blue:#7aa7f0}}
+  body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,-apple-system,"PingFang SC",sans-serif}
+  main{max-width:520px;margin:0 auto;padding:24px 16px}
+  .card{background:var(--paper);border-radius:20px;padding:22px;margin-bottom:16px}
+  h1{font-size:24px;margin:0 0 6px}
+  .big{font-size:44px;font-weight:700;line-height:1.1}
+  .muted{color:var(--muted);font-size:14px}
+  .bar{height:12px;border-radius:6px;background:color-mix(in srgb,var(--muted) 22%,transparent);overflow:hidden;margin:12px 0}
+  .bar i{display:block;height:100%;background:var(--blue)}
+  .st{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:15px}
+  .ok{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+  .rest,.hold{background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange)}
+  .done{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+  .free,.off{background:color-mix(in srgb,var(--blue) 16%,transparent);color:var(--blue)}
+  select,input,button{font:inherit;border-radius:12px;border:1px solid color-mix(in srgb,var(--muted) 40%,transparent);padding:10px 12px;background:var(--paper);color:var(--fg)}
+  button{background:var(--blue);color:#fff;border:0;font-weight:700;min-height:44px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .row input{flex:1;min-width:160px}
+  .req{padding:6px 0;border-top:1px solid color-mix(in srgb,var(--muted) 20%,transparent)}
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="now"><span class="muted">读取中…</span></div>
+  <div class="card">
+    <b>想多玩一会儿？· Ask for more time</b>
+    <div class="muted">爸爸妈妈会在手机上看到，同意了就会自动加上。</div>
+    <div class="row">
+      <select id="min"><option value="15">15 分钟</option><option value="30" selected>30 分钟</option><option value="45">45 分钟</option><option value="60">60 分钟</option></select>
+      <input id="why" maxlength="80" placeholder="为什么？比如：作业做完了">
+      <button id="ask">申请</button>
+    </div>
+    <div id="reqs"></div>
+  </div>
+  <div class="muted" style="text-align:center">规则：所有设备一起算。周一到周五 90 分钟，周末 180 分钟；连续玩 30 分钟休息 15 分钟。</div>
+</main>
+<script>
+const API="/cgi-bin/netlimit";
+const hm=s=>new Date(s*1000).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LABEL={ok:"可以上网",rest:"休息中",hold:"爸爸妈妈暂停了网络",done:"今天的时间用完了",free:"爸爸妈妈放开了",off:"没有限制"};
+let S=null;
+function paint(){
+  if(!S)return;
+  const p=S.quota?Math.min(100,S.used/S.quota*100):100, toRest=Math.max(0,S.session-S.run);
+  let line="";
+  if(S.mode==="rest")line=`休息到 <b>${hm(S.rest_until)}</b>（还有 ${Math.ceil((S.rest_until-Date.now()/1000)/60)} 分钟）`;
+  else if(S.mode==="hold")line=`暂停到 <b>${hm(S.hold_until)}</b>`;
+  else if(S.mode==="free")line=`放开到 <b>${hm(S.free_until)}</b>，这段时间不算`;
+  else if(S.mode==="done")line="明天 0 点重新开始。可以在下面申请多一点时间。";
+  else if(S.mode==="ok")line=`再玩 <b>${Math.min(toRest,S.left)}</b> 分钟就要休息 ${S.rest} 分钟`;
+  document.getElementById("now").innerHTML=`<h1>上网时间 · Screen time</h1>
+    <span class="st ${S.mode}">${LABEL[S.mode]||S.mode}</span>
+    <div style="margin-top:14px"><span class="big">${S.left}</span> 分钟剩下 <span class="muted">· 今天一共 ${S.quota} 分钟${S.bonus?`（含奖励 ${S.bonus}）`:""}，已用 ${S.used}</span></div>
+    <div class="bar"><i style="width:${p}%"></i></div><div>${line}</div>`;
+  document.getElementById("reqs").innerHTML=(S.requests||[]).slice(-5).reverse().map(r=>`<div class="req">${r.status==="wait"?"⏳ 等待中":r.status==="ok"?"✅ 同意了":"❌ 没同意"} · ${r.min} 分钟${r.why?" · "+esc(r.why):""} <span class="muted">${hm(r.t)}</span></div>`).join("");
+}
+async function load(){try{const r=await fetch(API+"?a=status",{cache:"no-store"});S=await r.json();paint();}catch(e){document.getElementById("now").innerHTML='<span class="muted">连不上路由器</span>';}}
+document.getElementById("ask").onclick=async()=>{
+  const b=new URLSearchParams({a:"request",min:document.getElementById("min").value,why:document.getElementById("why").value});
+  const r=await fetch(API,{method:"POST",body:b}); const j=await r.json().catch(()=>({}));
+  if(j.error==="too_many")alert("已经有 3 个申请在等了，等爸爸妈妈回复吧。");
+  else if(j.error)alert("没发出去："+j.error); else{S=j;document.getElementById("why").value="";paint();}
+};
+load(); setInterval(load,20000); setInterval(paint,5000);
+</script>
+</body>
+</html>

@@ -1386,3 +1386,4 @@ html.embed body{background:transparent}
 .mp-pre{color:#1c7ed6}.mp-root{color:#2b2b2b}.mp-suf{color:#d6336c}
 .fb-chunks{margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px}
 .cw-sched{display:flex;flex-direction:column;gap:6px}.cw-ok{color:#2b8a3e}.cw-bad{color:#c92a2a}.cw-ph{padding:8px 10px;border-radius:10px;background:var(--soft,#f6f7fb);font-size:.9rem}
+.ru-body{fill:#fff3bf;stroke:#c99a00;stroke-width:3}.ru-tick{stroke:#5c4300;stroke-width:3}.ru-a{fill:#ffe066;stroke:#c99a00}.ru-b{fill:#fff3bf;stroke:#c99a00}.ub-box{fill:#d0ebff;stroke:#1c7ed6;stroke-width:2.5}.ub-t{font:800 15px var(--round,sans-serif);fill:#1c3d6e}.ub-b{font:700 14px var(--round,sans-serif);fill:#d6336c}

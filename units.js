@@ -66,7 +66,7 @@ function openUnits(){
   UV={q:items.filter(x=>!fin.has(x.k)).map(x=>({...x})),i:0,total:items.length,first:{},sub:0};
   if(!UV.q.length)return ucEnd(); ucShow();
 }
-function closeUnits(){window.__busy=false;ucEl().hidden=true;document.body.style.overflow="";UV=null;Store.save();if(typeof render==="function")render();}
+function closeUnits(){if(typeof ctStop==="function")ctStop();window.__busy=false;ucEl().hidden=true;document.body.style.overflow="";UV=null;Store.save();if(typeof render==="function")render();}
 const UC_STEP={1:["Learn","看懂"],2:["Choose","选一选"],3:["Drag","拖一拖"],4:["Practise","练熟"]};
 const ucHead=(u,step)=>`<div class="fl-steps">${[1,2,3,4].map(s=>`<span class="${s===step?"on":s<step?"done":""}"><b>${s}</b>${UC_STEP[s][0]}<small>${UC_STEP[s][1]}</small></span>`).join("")}</div>
   <div class="uc-fact" style="--mc:${UC_KC[u.kind]}"><small>${u.kind} · ${u.bn} and ${u.sn}</small>${step===1?`<span>${esc(ucFact(u))}</span>`:""}</div>`;
@@ -74,6 +74,17 @@ function ucShow(){
   const it=UV.q[UV.i]; if(!it)return ucEnd();
   const u=UC_BY[it.k], body=$("#ucBody"); body.scrollTop=0;
   $("#ucProg").textContent=`${Math.min(UV.total,(ucLog().fin||[]).length+1)} / ${UV.total}`;
+  /* the cartoon first (lessons.js): ruler, metre stick, blocks of 1000 — always on the first day, and when not watched for a week */
+  const ck=/^(cm-mm|m-cm|m-mm)$/.test(it.k)?"L-units-len":"L-units-big";
+  if(!it.cartDone&&typeof ctPlayerHtml==="function"&&typeof CT_SCENES!=="undefined"&&CT_SCENES[ck]&&(it.step===1||(typeof ctDue==="function"&&ctDue(ck)))){
+    body.innerHTML=`<div class="m-q fl-q">${ucHead(u,it.step)}<div class="m-text">Watch first: how do these units fit together? 先看动画</div>${ctPlayerHtml(ck)}
+      <div class="row" style="gap:8px;justify-content:space-between;flex-wrap:wrap"><button class="btn" id="ucCartSkip">⏭ Skip 我会了，跳过</button><button class="btn primary big" id="ucCartGo" disabled>Now practise · 开始练习</button></div></div>`;
+    const root=body.querySelector(".ct-player"), go=()=>{const b=document.getElementById("ucCartGo");if(b)b.disabled=false;};
+    root.querySelector("[data-ctplay]").onclick=()=>ctPlay(root,go); ctPlay(root,go);
+    document.getElementById("ucCartGo").onclick=()=>{ctStop();it.cartDone=true;ucShow();};
+    document.getElementById("ucCartSkip").onclick=()=>{ctStop();if(typeof ctMark==="function")ctMark(ck);it.cartDone=true;ucShow();};
+    return;
+  }
   ({1:ucLearn,2:ucChoose,3:ucDrag,4:ucPractise})[it.step](u,it,body);
   if(typeof zhFill==="function")zhFill(body);
 }

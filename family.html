@@ -75,7 +75,10 @@ let ACC=loadAcc(), BOOKS={}, ERR={}, editing=!ACC.some(a=>a.user&&a.pass), loadi
 let FTAB="all", FGOTO=null;
 /* 屏幕时间：家长控制页（crewdeck.app，家里路由器同步），整页嵌在这里；它把自己的高度发过来 */
 const PC_URL="https://crewdeck.app/parental/";
-addEventListener("message",e=>{if(e.origin!=="https://crewdeck.app"||!e.data||!e.data.pcH)return;const f=document.getElementById("pcIf");if(f)f.style.height=(Math.max(600,+e.data.pcH)+20)+"px";});
+/* 家长码：嵌在框里谷歌登录存不住，所以这台设备存一个家长码，框里的页面准备好（pcReady）就递进去 */
+const pcKey=()=>{try{return localStorage.getItem("fam-pckey")||"";}catch(e){return "";}};
+function pcSendKey(){const f=document.getElementById("pcIf"),k=pcKey();if(f&&k&&f.contentWindow)f.contentWindow.postMessage({pcKey:k},"https://crewdeck.app");}
+addEventListener("message",e=>{if(e.origin!=="https://crewdeck.app"||!e.data)return;if(e.data.pcReady)return pcSendKey();if(!e.data.pcH)return;const f=document.getElementById("pcIf");if(f)f.style.height=(Math.max(600,+e.data.pcH)+20)+"px";});
 const PARENT_REL={y5:"parent.html",y7:"../Candy/parent.html"};
 const SESS_KEY={y5:"ws-session",y7:"y7-session"};
 function openKid(i,goto){const a=ACC[i]; if(!a||!a.user)return;
@@ -148,13 +151,19 @@ function render(){
     ${ok?`<div class="fam-tabs"><button class="${FTAB==="all"?"on":""}" data-tab="all">总览 · Overview</button>${ACC.map((a,i)=>a.user?`<button class="${FTAB===i?"on":""}" data-kid="${i}">${esc(a.name)} · 全部详情</button>`:"").join("")}<button class="${FTAB==="tv"?"on":""}" data-tv="1">📺 Screen time · 屏幕时间</button></div>`:""}
     ${!ok?`<div class="card muted">Tap “Accounts” and enter both children’s logins.</div>`
       :FTAB==="all"?`<div class="fam-grid">${ACC.map(kidCard).join("")}</div>`
-      :FTAB==="tv"?`<div class="fam-detail"><div class="muted small">TV and iPad time (the home router syncs every 20 s): used, left and forced breaks; give more time, block, change limits. Sign in once with the family Google account. · 看电视 / 玩平板的时间：已用、剩余、强制休息；可以放行、阻断、改额度。第一次要用家里的谷歌账号登录。 <a href="${PC_URL}" target="_blank" rel="noopener">Open in a new window · 在新窗口打开</a></div>
+      :FTAB==="tv"?`<div class="fam-detail"><div class="muted small">TV and iPad time (the home router syncs every 20 s): used, left and forced breaks; give more time, block, change limits. · 看电视 / 玩平板的时间：已用、剩余、强制休息；可以放行、阻断、改额度。 <a href="${PC_URL}" target="_blank" rel="noopener">Open in a new window · 在新窗口打开</a></div>
+        ${pcKey()?`<div class="muted small" style="margin:6px 0">🔑 家长码已存在这台设备上 · <a href="#" id="pcKeyChg">更换</a></div>`
+          :`<div class="card" style="margin:8px 0"><b>第一次在这台设备上用：输入家长码</b><div class="row" style="gap:8px;margin-top:6px"><input id="pcKeyIn" type="password" autocomplete="off" placeholder="家长码 · Parent key" style="flex:1"><button class="btn primary" id="pcKeySave">保存</button></div><div class="muted small">只存在这台设备上，不用谷歌登录。</div></div>`}
         <iframe id="pcIf" src="${PC_URL}?embed=1" title="Screen time" scrolling="no" style="width:100%;height:1400px;border:0;display:block"></iframe></div>`
       :`<div class="fam-detail"><div class="muted small">${esc(ACC[FTAB].name)} 的全部学习情况：成绩和趋势、错题（具体题目和孩子的答案）、常拼错的单词、阅读、每篇作文/日记全文和 AI 评分、本周计划和 AI 建议、给孩子的建议、每周听写生字、今日必做设置。往下滑都能看到；在这里改的设置会直接生效。 <a href="${PARENT_REL[ACC[FTAB].kind]}" target="_blank" rel="noopener">在新页面打开 ↗</a></div>
         <iframe id="famIf" src="${PARENT_REL[ACC[FTAB].kind]}?embed=1" title="${esc(ACC[FTAB].name)} parent page" scrolling="no" style="width:100%;height:2400px;border:0;display:block"></iframe></div>`}`;
   document.querySelectorAll("[data-kid]").forEach(b=>b.onclick=()=>openKid(+b.dataset.kid,b.dataset.goto));
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{FTAB="all";render();});
   document.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{FTAB="tv";render();window.scrollTo(0,0);});
+  {const ks=document.getElementById("pcKeySave"),kc=document.getElementById("pcKeyChg"),pf=document.getElementById("pcIf");
+   if(ks)ks.onclick=()=>{const v=document.getElementById("pcKeyIn").value.trim();if(!v)return;try{localStorage.setItem("fam-pckey",v);}catch(e){}render();};
+   if(kc)kc.onclick=e=>{e.preventDefault();try{localStorage.removeItem("fam-pckey");}catch(e2){}render();};
+   if(pf)pf.addEventListener("load",()=>setTimeout(pcSendKey,300));}
   document.getElementById("fRefresh").onclick=loadAll; reportBind(document.getElementById("app"));
   document.getElementById("fEdit").onclick=()=>{editing=!editing;render();};
   const sv=document.getElementById("fSave");

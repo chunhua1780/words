@@ -59,5 +59,14 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
 .bn-txt h2{margin:0}.bn-big{font-size:15px}.bn-big b{font-size:30px}.bn-on{margin:8px 0;font-weight:600;color:#137a4d}
 @media (prefers-color-scheme:dark){.bonus-card{background:none}.bonus-card.on{background:none}}`;document.head.appendChild(s);})();
 setInterval(()=>{if(document.visibilityState==="visible")bonusPing();},3*60e3);
+/* Studying on this page right now: tell the home router not to count this iPad's time
+   and not to start the iPad break (only while the page is open and being used). */
+function bonusHb(){
+  if(typeof Store==="undefined"||!Store.user||!Store.pass||document.visibilityState!=="visible")return;
+  if(typeof mustLastInput!=="undefined"&&Date.now()-mustLastInput>120e3)return;
+  fetch(BONUS_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user:Store.user,pass:Store.pass,act:"hb"})}).catch(()=>{});
+}
+setInterval(bonusHb,45e3); setTimeout(bonusHb,3000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(bonusHb,1500);});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(bonusPing,4000);});
 setTimeout(bonusPing,5000);

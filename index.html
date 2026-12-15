@@ -134,6 +134,7 @@
 <script src="report.js"></script>
 <script src="plan.js"></script>
 <script src="must.js"></script>
+<script src="bonus.js"></script>
 <script>
 "use strict";
 const B=()=>Store.book;
@@ -578,6 +579,7 @@ function viewToday(){
   return `<div class="stack">
     <div class="page-head"><div><div class="eyebrow">${esc(niceDate(t))}</div><h1 style="font-size:clamp(22px,4vw,30px)">${hi}, ${esc(B().name)}</h1></div></div>
     ${typeof mustBanner==="function"?mustBanner():""}
+    ${typeof bonusBanner==="function"?bonusBanner():""}
     ${typeof mustActive==="function"&&mustActive()?"":planCard()}
     <div class="eng-tiles">
       <button class="card eng-tile" data-eng="phonics"><span class="eng-ico">ai ay<br>a-e</span><span><b>Phonics</b><span class="muted small">Sounds and spelling patterns</span></span></button>

@@ -169,6 +169,7 @@ function mustGate(force){
       <span class="must-n">${x.done?ic("check"):i+1}</span><span class="must-ic">${ic(MUST_ALL[x.k].icon)}</span>
       <b>${esc(mustTitle(x.k))}</b><span class="tz">${mustTz(x.k)}</span><span class="muted small">${esc(x.sub)}</span>
       <span class="must-bar"><i style="width:${Math.round(x.p*100)}%"></i></span><span class="muted tiny">${x.done?"Done":`About ${MUST_ALL[x.k].min} min`}</span></button>`).join("")}</div>
+    ${all&&typeof bonusDone==="function"?bonusDone():""}
     ${all?`<button class="btn primary big" id="mustOk">${ic("check")}Great! Open the app</button>`:m.lock?`<p class="muted small" style="margin:0;text-align:center">${ic("lock")} The rest of the app opens when all ${st.length} are done.</p>`:`<button class="btn big" id="mustLater">Later</button>`}
   </div>`;
   el.hidden=false;
@@ -243,6 +244,7 @@ function mustBanner0(){
     <div class="mt-head"><div class="mt-title"><span class="mt-star">${ic("star")}</span><div><h2>今日必做 · Today’s must-do</h2>
       <div class="muted">${all?"All done today. Well done! 今天全部完成，太棒了！":`${st.length-done} left · about ${left} minutes · 还剩 ${st.length-done} 项`}</div></div></div>
       <div class="ring lg" style="--p:${st.length?done/st.length*100:0}"><span>${done}/${st.length}</span></div></div>
+    ${all&&typeof bonusDone==="function"?bonusDone():""}
     <div class="mt-list">${st.map((x,i)=>`<button class="mt-row ${x.done?"done":""} ${x.k===nextK?"next":""}" data-mustgo="${x.k}">
       <span class="mt-n">${x.done?ic("check"):i+1}</span><span class="must-ic">${ic(MUST_ALL[x.k].icon)}</span>
       <span class="mt-txt"><b>${esc(mustTitle(x.k))} <span class="tz">${mustTz(x.k)}</span></b><span class="muted small">${esc(x.sub)}</span><span class="must-bar"><i style="width:${Math.round(x.p*100)}%"></i></span></span>

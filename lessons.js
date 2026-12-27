@@ -7,6 +7,9 @@
    - for primes and factors, at least once a week anyway.
    Watching is saved with her book (book.maths.q["ct:L-…"]), so the parent can see it. */
 const LS_LIST=[ // first match wins
+  {k:"L-mixed",re:/(write|convert|change|express|turn)\b.{0,40}(as|to|into) an? (mixed number|improper fraction)|improper fraction/i,weekly:true},
+  {k:"L-units-len",re:/(convert|how many|change).{0,40}\b(mm|cm|millimetres?|centimetres?)\b|\b\d[\d,.]*\s?(mm|cm)\s*=|\b(mm|millimetres?)\b.{0,30}\b(m|metres?|cm)\b(?!²|³)/i,weekly:true},
+  {k:"L-units-big",re:/(convert|how many|change).{0,40}\b(km|kg|ml|kilometres?|kilograms?|grams?|litres?|millilitres?)\b|\b\d[\d,.]*\s?(km|kg|ml|g|l)\s*=/i,weekly:true},
   {k:"L-fraccompare",re:/((compare|order|larger|smaller|bigger|greater|greatest|smallest|largest|biggest|<|>).*\d+\/\d+)|(\d+\/\d+.*(larger|smaller|bigger|greater|greatest|smallest|largest|order))|compare.*fraction|order.*fraction/i,weekly:true},
   {k:"L-negative",re:/negative|below zero|temperature|(^|[\s(,:])[−-]\d/i,weekly:true}, // a minus sign stuck to a number (not "8,398 − 6,098")
   {k:"L-roundrange",re:/round.*(smallest|largest|greatest|least|biggest|lowest)|(smallest|largest|greatest|least|biggest|lowest).*round/i,weekly:true},
@@ -19,8 +22,9 @@ const LS_LIST=[ // first match wins
   {k:"L-cubes",re:/cube number|cubed|³/i},
   {k:"L-squares",re:/square number|squared|²/i},
 ];
-const LS_NAME={"L-negative":"Negative numbers on a number line","L-fraccompare":"Comparing fractions","L-roundrange":"Rounding: the smallest and largest number","L-round":"Rounding to the nearest 10, 100, 1000","L-factors":"Factors and how many factors","L-prime":"Prime numbers","L-pfactor":"Prime factors","L-common":"Common factors","L-multiples":"Multiples","L-squares":"Square numbers","L-cubes":"Cube numbers"};
-function lessonFor(q){if(!q)return null;return LS_LIST.find(l=>l.re.test(q.q||""))||LS_LIST.find(l=>l.re.test(q.o||""))||null;} // the question itself first, then its objective
+const LS_NAME={"L-units-len":"Units: mm, cm and m","L-units-big":"Units: km, kg and litres","L-mixed":"Mixed numbers and improper fractions","L-negative":"Negative numbers on a number line","L-fraccompare":"Comparing fractions","L-roundrange":"Rounding: the smallest and largest number","L-round":"Rounding to the nearest 10, 100, 1000","L-factors":"Factors and how many factors","L-prime":"Prime numbers","L-pfactor":"Prime factors","L-common":"Common factors","L-multiples":"Multiples","L-squares":"Square numbers","L-cubes":"Cube numbers"};
+function lessonFor(q){if(!q)return null;if(/inch|pint|feet|foot|mile|ounce|gallon|stone|yard|pound|\blb\b/i.test(q.q||"")&&/units/.test((LS_LIST.find(l=>l.re.test(q.q||""))||{}).k||""))return null; // imperial units: not these lessons
+return LS_LIST.find(l=>l.re.test(q.q||""))||LS_LIST.find(l=>l.re.test(q.o||""))||null;} // the question itself first, then its objective
 /* how she does on this type: all saved answers to questions with the same objective */
 function lsWeak(q){
   const st=MB().q, two=addDays(today(),-14); let n=0,r=0,recent=false;
@@ -95,7 +99,47 @@ function lsBars(S,rows,keep){
     g.insertAdjacentHTML("beforeend",`<g class="ct-pop" style="animation-delay:${j*.5}s"><text x="${x0-14}" y="${y+h/2+7}" text-anchor="end" class="ls-frac">${lab}</text>${[...Array(n)].map((_,i)=>`<rect x="${x0+i*w}" y="${y}" width="${w}" height="${h}" class="${i<k?"fb-on":"fb-off"}" style="animation-delay:${j*.5+i*.08}s"/>`).join("")}</g>`);});
   return 1800+rows.length*500;
 }
+/* units: a ruler close up, a metre stick, and blocks of 1000 */
+function lsRuler(S){ctBase(S);const x0=60,W=300,y=90,h=70,g=$s(S,"ctShape");
+  g.innerHTML=`<rect x="${x0}" y="${y}" width="${W}" height="${h}" rx="6" class="ru-body ct-pop"/><text x="${x0+W/2}" y="${y-14}" text-anchor="middle" class="ct-lab">1 cm (close up)</text>`;
+  for(let i=0;i<=10;i++)g.insertAdjacentHTML("beforeend",`<line x1="${x0+i*W/10}" y1="${y}" x2="${x0+i*W/10}" y2="${y+(i%5?26:40)}" class="ru-tick ct-pop" style="animation-delay:${.4+i*.25}s"/>${i<10?`<text x="${x0+i*W/10+W/20}" y="${y+60}" text-anchor="middle" class="ct-lab sm ct-pop" style="animation-delay:${.5+i*.25}s">${i+1}</text>`:""}`);
+  return 3600;}
+function lsStick(S){ctBase(S);const x0=20,W=380,y=100,h=46,g=$s(S,"ctShape");
+  for(let i=0;i<10;i++)g.insertAdjacentHTML("beforeend",`<g class="ct-pop" style="animation-delay:${i*.3}s"><rect x="${x0+i*W/10}" y="${y}" width="${W/10}" height="${h}" class="${i%2?"ru-a":"ru-b"}"/><text x="${x0+i*W/10+W/20}" y="${y+28}" text-anchor="middle" class="ct-lab sm">10 cm</text></g>`);
+  g.insertAdjacentHTML("beforeend",`<text x="${CT_W/2}" y="${y-14}" text-anchor="middle" class="ct-lab ct-pop" style="animation-delay:3.2s">1 metre = 10 × 10 cm = 100 cm</text>`);return 3800;}
+async function lsBlocks(S,n,label,big,each){ctBase(S);const g=$s(S,"ctShape"),tok=CT.tok,cols=Math.min(n,5),w=70,h=58,x0=(CT_W-cols*(w+8))/2;
+  for(let i=0;i<n;i++){if(!CT||CT.tok!==tok)return 0;const x=x0+(i%cols)*(w+8),y=50+Math.floor(i/cols)*(h+14);
+    g.insertAdjacentHTML("beforeend",`<g class="ct-pop"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" class="ub-box"/><text x="${x+w/2}" y="${y+24}" text-anchor="middle" class="ub-t">${label}</text><text x="${x+w/2}" y="${y+46}" text-anchor="middle" class="ub-b">= ${big}</text></g>`);
+    $s(S,"ctSum").textContent=each(i+1); await ctWait(800);}
+  return 900;}
 Object.assign(CT_SCENES,{
+  "L-units-len":{steps:[
+    ["Millimetres, centimetres and metres all measure length. Let's see how they fit together.",S=>lsTitle(S,"mm · cm · m")],
+    ["Here is one centimetre on a ruler, very close up. It is split into 10 tiny millimetres. So 1 centimetre equals 10 millimetres.",S=>lsRuler(S)],
+    ["A metre stick has 10 pieces of 10 centimetres. So 1 metre equals 100 centimetres.",S=>lsStick(S)],
+    ["Every centimetre has 10 millimetres. So 1 metre is 100 times 10: 1000 millimetres.",S=>ctFormula(S,"1 cm = 10 mm · 1 m = 100 cm","1 m = 100 × 10 = 1000 mm")],
+    ["Now, how many metres is 5000 millimetres? Put the millimetres into blocks of 1000. Each block makes 1 metre.",S=>lsBlocks(S,5,"1000 mm","1 m",k=>`${k*1000} mm = ${k} m`)],
+    ["We made 5 blocks, so 5000 millimetres equals 5 metres. We divided by 1000.",S=>ctSum(S,"5000 ÷ 1000 = 5 m")],
+    ["The other way: 3 metres. Each metre opens into 1000 millimetres. 3 times 1000 is 3000 millimetres.",S=>lsBlocks(S,3,"1 m","1000 mm",k=>`${k} × 1000 = ${k*1000} mm`)],
+    ["Remember: from a big unit to a small unit, multiply. From a small unit to a big unit, divide.",S=>ctFormula(S,"big → small: ×   small → big: ÷","cm × 10 → mm · mm ÷ 1000 → m")]]},
+  "L-units-big":{steps:[
+    ["Kilo means one thousand. A kilometre is 1000 metres, and a kilogram is 1000 grams.",S=>lsTitle(S,"kilo = 1000")],
+    ["A litre is 1000 millilitres. Milli means a thousandth: a tiny part.",S=>ctFormula(S,"1 km = 1000 m · 1 kg = 1000 g","1 l = 1000 ml")],
+    ["How many kilograms is 3000 grams? Make blocks of 1000 grams. Each block is 1 kilogram.",S=>lsBlocks(S,3,"1000 g","1 kg",k=>`${k*1000} g = ${k} kg`)],
+    ["3 blocks, so 3000 grams is 3 kilograms. Small unit to big unit: divide by 1000.",S=>ctSum(S,"3000 ÷ 1000 = 3 kg")],
+    ["What about 2500 grams? 2 full blocks, and 500 grams left over, which is half a block. So 2500 grams is 2.5 kilograms.",S=>{lsBlocks(S,2,"1000 g","1 kg",k=>`${k*1000} g`);return ctWait(1800).then(()=>ctSum(S,"2500 ÷ 1000 = 2.5 kg"));}],
+    ["Big unit to small unit: multiply. 4 kilometres is 4 times 1000: 4000 metres.",S=>lsBlocks(S,4,"1 km","1000 m",k=>`${k} × 1000 = ${k*1000} m`)],
+    ["Remember: big to small, multiply by 1000. Small to big, divide by 1000.",S=>ctFormula(S,"big → small: × 1000","small → big: ÷ 1000")]]},
+  "L-mixed":{steps:[
+    ["A mixed number has a whole number and a fraction, like 2 and 3 quarters.",S=>lsTitle(S,"2¾ = ?")],
+    ["Let's draw it with bars. 2 whole bars, and 3 quarters of another bar.",S=>lsBars(S,[[4,4,"1"],[4,4,"1"],[4,3,"3/4"]])],
+    ["Each whole bar has 4 quarters. 2 whole bars make 8 quarters.",S=>ctSum(S,"2 × 4 = 8 quarters")],
+    ["Add the 3 extra quarters. 8 plus 3 is 11 quarters. So 2 and 3 quarters equals 11 over 4.",S=>ctSum(S,"8 + 3 = 11  →  11/4")],
+    ["The trick: whole number times the bottom, then add the top. The bottom stays the same.",S=>ctFormula(S,"2¾ = (2 × 4 + 3)/4 = 11/4","whole × bottom + top")],
+    ["Now backwards. 11 over 4 is an improper fraction: the top is bigger than the bottom. That's 11 quarters.",S=>lsBars(S,[[4,4,"4/4"],[4,4,"4/4"],[4,3,"3/4"]])],
+    ["Every 4 quarters make 1 whole. 11 divided by 4 is 2, with 3 left over.",S=>ctSum(S,"11 ÷ 4 = 2 remainder 3")],
+    ["So 11 over 4 is 2 and 3 quarters. The answer is the whole number, the remainder goes on top, and the bottom stays the same.",S=>ctFormula(S,"11/4 = 2 r 3 = 2¾","top ÷ bottom: answer = whole, remainder = new top")]]},
+
   "L-negative":{steps:[
     ["Negative numbers are numbers below zero, like the temperature on a very cold day.",S=>lsTitle(S,"Negative numbers")],
     ["On a number line, zero is in the middle. Positive numbers go to the right. Negative numbers go to the left.",S=>{lsLine(S,-10,10,[-10,-5,0,5,10]);return lsMark(S,0,"nl-b","0");}],

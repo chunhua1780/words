@@ -56,6 +56,16 @@ const mustCfg0=()=>{const m=(B().prefs||{}).must;
   return {on:!!m.on,mode:m.mode||"every",date:m.date||"",items,lock:m.lock!==false,fl:true,uc:true,a2:true,fr:true,cw:true};};
 const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m.mode==="every"||m.date===t);};
 
+/* Today's learning progress, 0-100: the average progress of today's must-do blocks (each block counts the same, a block
+   half done counts half). With no must-do today it is 100. Saved with the account (book.prog) when the child's work is saved,
+   so the home router can give screen time for it (words repo: router/netlimit). */
+function mustProgress(t=today()){
+  const b=B(); if(!b)return null;
+  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return 100;
+  const ps=m.items.map(k=>{try{const s=mustStatus(k,t);return s.done?1:Math.max(0,Math.min(1,+s.p||0));}catch(e){return 0;}});
+  return Math.round(ps.reduce((x,y)=>x+y,0)/ps.length*100);
+}
+
 /* ---------- how each block is going (only reads saved data, so the parent page can use it too) ---------- */
 const mLog=k=>((B().maths||{}).log||{})[k]||null;
 function mustStatus(k,t=today()){

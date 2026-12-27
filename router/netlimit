@@ -3,12 +3,16 @@
 #
 #   netlimit tick     run every minute by cron: counts the minutes, starts the rests, blocks when the day is used up
 #   netlimit apply    set up the nftables table and block or unblock now (boot, after a change)
+#   netlimit progress run every 5 minutes by cron: reads today's learning progress from the child's study account
 #   netlimit status   print the status as JSON
 #   netlimit cgi      the web API (called by /www/cgi-bin/netlimit)
 #
 # Rules: the children's devices share one pool of time. A minute counts when any of them uses the internet in it.
 #   Weekdays 90 minutes, weekends 180 (plus bonus minutes the parent gives). After 30 minutes in a row of use,
 #   every device is cut off for a 15-minute rest. A natural break of 15 minutes or more also restarts the 30.
+# Learning first (option learn): the day starts with learn_min (50%) of those minutes. As the child's learning progress
+#   (the average of today's must-do blocks, saved by the study site) goes from learn_lo (50%) to learn_hi (70%), the
+#   rest is earned in proportion; at learn_hi the child has all the minutes. Bonus minutes always come on top.
 # Settings: /etc/config/netlimit. Bonus minutes and requests: /etc/netlimit/. Running state: /tmp, copied to flash
 # every 5 minutes so that switching the router off and on does not give the time back.
 
@@ -16,6 +20,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 PERS=/etc/netlimit
 STATE=$PERS/state
 TSTATE=/tmp/netlimit.state
+PROG=/tmp/netlimit.prog
 BONUS=$PERS/bonus
 REQS=$PERS/requests
 LOCK=/var/lock/netlimit
@@ -31,7 +36,17 @@ load_cfg(){
 	ENABLED=$(cfg enabled 1); WEEKDAY=$(cfg weekday 90); WEEKEND=$(cfg weekend 180)
 	SESSION=$(cfg session 30); RESTM=$(cfg rest 15); THR=$(cfg threshold_kb 300)
 	NOW=$(date +%s); TODAY=$(date +%Y-%m-%d); DOW=$(date +%u)
-	if [ "$DOW" -ge 6 ]; then BASE=$WEEKEND; else BASE=$WEEKDAY; fi
+	if [ "$DOW" -ge 6 ]; then FULL=$WEEKEND; else FULL=$WEEKDAY; fi
+	# learning first: the share of today's minutes the child has earned so far
+	LEARN_ON=$(cfg learn 0); LFROM=$(cfg learn_from ""); LLO=$(cfg learn_lo 50); LHI=$(cfg learn_hi 70); LMIN=$(cfg learn_min 50)
+	LEARN=0; PCT=0; PROGT=0; SHARE=100
+	if [ "$LEARN_ON" = 1 ] && { [ -z "$LFROM" ] || [ ! "$TODAY" \< "$LFROM" ]; }; then
+		LEARN=1
+		[ -f $PROG ] || { [ -f $PERS/prog ] && cp $PERS/prog $PROG; }
+		[ -f $PROG ] && read -r pd pp pt pe < $PROG && [ "$pd" = "$TODAY" ] && { PCT=$pp; PROGT=$pt; }
+		SHARE=$(awk -v p=$PCT -v lo=$LLO -v hi=$LHI -v m=$LMIN 'BEGIN{f=hi>lo?(p-lo)/(hi-lo):(p>=hi);if(f<0)f=0;if(f>1)f=1;printf "%d",m+(100-m)*f+0.5}')
+	fi
+	BASE=$(( (FULL*SHARE+50)/100 ))
 	BON=$(awk -v d="$TODAY" '$1==d{s+=$2}END{print s+0}' $BONUS)
 	QUOTA=$((BASE+BON)); [ $QUOTA -lt 0 ] && QUOTA=0
 	MACS=$(uci -q show netlimit | sed -n "s/^netlimit\.[^.]*\.mac='\(.*\)'$/\1/p" | tr 'A-F' 'a-f')
@@ -160,7 +175,11 @@ status(){
 	json_add_int used $USED; json_add_int quota $QUOTA; json_add_int base $BASE; json_add_int bonus $BON; json_add_int left $LEFT
 	json_add_int run $RUNM; json_add_int session $SESSION; json_add_int rest $RESTM
 	json_add_int rest_until $REST; json_add_int hold_until $HOLD; json_add_int free_until $FREE
-	json_add_int weekday $WEEKDAY; json_add_int weekend $WEEKEND; json_add_int threshold_kb $THR
+	json_add_int weekday $WEEKDAY; json_add_int weekend $WEEKEND; json_add_int threshold_kb $THR; json_add_int full $FULL
+	json_add_boolean learn_on $([ "$LEARN_ON" = 1 ] && echo 1 || echo 0); json_add_boolean learn $LEARN
+	json_add_string learn_from "$LFROM"; json_add_int learn_lo $LLO; json_add_int learn_hi $LHI; json_add_int learn_min $LMIN
+	json_add_string learn_user "$(cfg learn_user "")"; json_add_int progress $PCT; json_add_int share $SHARE; json_add_int progress_t $PROGT
+	json_add_string progress_err "$([ -f $PROG ] && awk '{print $4}' $PROG)"
 	json_add_boolean enabled $([ "$ENABLED" = 1 ] && echo 1 || echo 0)
 	json_add_array devices
 	for s in $(uci -q show netlimit | sed -n "s/^netlimit\.\([^.=]*\)=device$/\1/p"); do
@@ -189,6 +208,33 @@ status(){
 		done < /tmp/dhcp.leases
 		json_close_array; }
 	json_dump
+}
+
+# read today's learning progress (book.prog = {d: date, p: 0-100}) from the child's study account in Supabase
+progress(){
+	load_cfg
+	[ "$LEARN_ON" = 1 ] || return 0
+	u=$(cfg learn_user ""); pw=$(cfg learn_pass "")
+	[ -n "$u" ] || { echo "$TODAY 0 0 no_account" > $PROG; return 0; }
+	. /usr/share/libubox/jshn.sh
+	json_init; json_add_string p_user "$u"; json_add_string p_pass "$pw"; body=$(json_dump)
+	url=$(cfg sb_url "https://mztoenhgfuomzrashrqk.supabase.co"); key=$(cfg sb_key "sb_publishable_pOM3IfVWYiscQ-cz9vAwvA_F2Ht6zg1")
+	f=/tmp/netlimit.book
+	code=$(curl -s -m 45 -o $f -w '%{http_code}' -X POST "$url/rest/v1/rpc/ws_login" -H "apikey: $key" \
+		-H "Authorization: Bearer $key" -H "Content-Type: application/json" --data-binary "$body")
+	old=0; pt=0; [ -f $PROG ] && read -r pd pp pt pe < $PROG && [ "$pd" = "$TODAY" ] && old=$pp
+	if [ "$code" = 200 ]; then
+		d=$(jsonfilter -i $f -e '@.data.prog.d' 2>/dev/null); pc=$(jsonfilter -i $f -e '@.data.prog.p' 2>/dev/null)
+		{ [ "$d" = "$TODAY" ] && isnum "$pc"; } || pc=0
+		[ $pc -lt $old ] && pc=$old     # earned time is not taken back during the day
+		[ $pc -gt 100 ] && pc=100
+		echo "$TODAY $pc $NOW ok" > $PROG
+	else
+		echo "$TODAY $old ${pt:-0} http_${code:-none}" > $PROG
+	fi
+	rm -f $f
+	cmp -s $PROG $PERS/prog || cp $PROG $PERS/prog
+	apply
 }
 
 # ---------- web API ----------
@@ -250,8 +296,29 @@ cgi(){
 				isnum "$v" && [ $v -ge $lo ] && [ $v -le $hi ] || { lock -u $LOCK; fail "400 Bad Request" "bad_$n"; }
 				uci set netlimit.main.$n=$v
 			done
+			for k in learn_lo:0:100 learn_hi:1:100 learn_min:0:100; do
+				n=${k%%:*}; r=${k#*:}; lo=${r%%:*}; hi=${r#*:}; v=$(param $n)
+				[ -n "$v" ] || continue
+				isnum "$v" && [ $v -ge $lo ] && [ $v -le $hi ] || { lock -u $LOCK; fail "400 Bad Request" "bad_$n"; }
+				uci set netlimit.main.$n=$v
+			done
 			e=$(param enabled); [ "$e" = 0 ] || [ "$e" = 1 ] && uci set netlimit.main.enabled=$e
-			uci commit netlimit;;
+			e=$(param learn); [ "$e" = 0 ] || [ "$e" = 1 ] && uci set netlimit.main.learn=$e
+			e=$(param learn_from)
+			case "$e" in
+				"") ;;
+				none) uci -q delete netlimit.main.learn_from;;
+				[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]) uci set netlimit.main.learn_from=$e;;
+				*) lock -u $LOCK; fail "400 Bad Request" bad_learn_from;;
+			esac
+			e=$(param learn_user | tr 'A-Z' 'a-z')
+			if [ -n "$e" ]; then
+				echo "$e" | grep -qE '^[a-z0-9_.-]{2,24}$' || { lock -u $LOCK; fail "400 Bad Request" bad_learn_user; }
+				uci set netlimit.main.learn_user="$e"
+			fi
+			e=$(param learn_pass | tr -d '\000-\037' | cut -c1-80); [ -n "$e" ] && uci set netlimit.main.learn_pass="$e"
+			uci commit netlimit
+			LEARNCHG=1;;
 		dev_add)
 			mac=$(param mac | tr 'A-F' 'a-f'); name=$(param name | clean 30)
 			echo "$mac" | grep -qE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || { lock -u $LOCK; fail "400 Bad Request" bad_mac; }
@@ -265,6 +332,8 @@ cgi(){
 		*) lock -u $LOCK; fail "400 Bad Request" unknown_action;;
 	esac
 	load_cfg; enforce; save_state force; lock -u $LOCK
+	# a new account or new rules: read the progress again now (in the background, so this answer is not held up)
+	[ -n "$LEARNCHG" ] && [ "$(uci -q get netlimit.main.learn)" = 1 ] && /usr/sbin/netlimit progress </dev/null >/dev/null 2>&1 &
 	out "200 OK"; status full
 }
 
@@ -272,6 +341,7 @@ case "$1" in
 	tick) tick;;
 	apply) apply;;
 	status) status full;;
+	progress) progress;;
 	cgi) cgi;;
-	*) echo "usage: netlimit tick|apply|status|cgi" >&2; exit 1;;
+	*) echo "usage: netlimit tick|apply|progress|status|cgi" >&2; exit 1;;
 esac

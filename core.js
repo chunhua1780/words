@@ -69,7 +69,7 @@ function normBook(d,name){
   const rd=d.reading||{};
   return {name:d.name||name||"",words:d.words||{},tests:d.tests||{},lists:d.lists||{},listsV:d.listsV||0,deleted:d.deleted||{},log:d.log||{},best:d.best||0,prefs:d.prefs||{},
     reading:{log:rd.log||{},done:rd.done||{},looked:rd.looked||{}},maths:{q:(d.maths||{}).q||{},days:(d.maths||{}).days||{},log:(d.maths||{}).log||{},hist:(d.maths||{}).hist||{}},
-    eng:{diary:(d.eng||{}).diary||{},daily:(d.eng||{}).daily||{},phon:(d.eng||{}).phon||{},plog:(d.eng||{}).plog||{},ai:(d.eng||{}).ai||{}},time:d.time||{},updated:d.updated||0};
+    eng:{diary:(d.eng||{}).diary||{},daily:(d.eng||{}).daily||{},phon:(d.eng||{}).phon||{},plog:(d.eng||{}).plog||{},ai:(d.eng||{}).ai||{}},time:d.time||{},prog:d.prog&&d.prog.d?d.prog:{},updated:d.updated||0};
 }
 function mergeBooks(a,b){
   a=normBook(a);b=normBook(b);
@@ -110,7 +110,9 @@ function mergeBooks(a,b){
     if(del["L:"+k]&&del["L:"+k]>=(it.u||0))continue; lists[k]=it;
   }
   return {name:a.name||b.name,words:mergeMap(a.words,b.words),tests:mergeMap(a.tests,b.tests),lists,listsV:Math.max(a.listsV,b.listsV),deleted:del,log,reading,maths,eng,
-    time,best:Math.max(a.best,b.best),prefs:((a.prefs.u||0)>=(b.prefs.u||0)?a.prefs:b.prefs),updated:Math.max(a.updated,b.updated)};
+    time,best:Math.max(a.best,b.best),prefs:((a.prefs.u||0)>=(b.prefs.u||0)?a.prefs:b.prefs),
+    prog:(a.prog.d||"")!==(b.prog.d||"")?((a.prog.d||"")>(b.prog.d||"")?a.prog:b.prog):{...b.prog,p:Math.max(a.prog.p||0,b.prog.p||0)}, // today's learning progress (the higher one)
+    updated:Math.max(a.updated,b.updated)};
 }
 
 /* ---------- Login session and sync ---------- */
@@ -153,7 +155,10 @@ const Store={
   logout(){clearTimeout(this.timer);this.user=this.pass=this.book=null;clearSession();this.setStatus("idle");},
   save(){
     if(!this.book)return;
-    this.book.updated=Date.now();this.dirty=true;this.writeLocal();this.setStatus("saving");
+    this.book.updated=Date.now();this.dirty=true;
+    if(typeof mustProgress==="function")try{const p=mustProgress(),t=today(),o=this.book.prog||{}; // today's learning progress, read by the home router for screen time
+      if(p!=null)this.book.prog={d:t,p:o.d===t?Math.max(o.p||0,p):p};}catch(e){}
+    this.writeLocal();this.setStatus("saving");
     clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),1500);
   },
   /* Pull the cloud copy, merge it with this device's copy, and upload if anything here changed */

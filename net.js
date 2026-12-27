@@ -50,6 +50,7 @@ function netHtml(){
     </div>
     <div class="bar7" style="height:10px;display:block;background:var(--raised);border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:${p}%;background:var(--teal);border-radius:6px"></i></div>
     <div class="muted small">Mon–Fri ${s.weekday} min, weekends ${s.weekend} min. After ${s.session} min in a row, every device rests ${s.rest} min. · 周一到周五 ${s.weekday} 分钟，周末 ${s.weekend} 分钟；连续 ${s.session} 分钟后全部断网休息 ${s.rest} 分钟。</div>
+    ${netLearnHtml(s)}
     ${wait.length?`<div><b>Requests · 孩子的申请</b>${wait.map(r=>`<div class="mrow"><span class="grow"><b>${r.min} more minutes · 想多玩</b>${r.why?` <span class="muted small no-zh">· ${esc(r.why)}</span>`:""} <span class="muted tiny">${nhm(r.t)}</span></span>
         <button class="btn primary" data-nd="${esc(r.id)}" data-ok="1" data-min="${r.min}">Yes · 同意</button><button class="btn" data-nd="${esc(r.id)}" data-ok="0">No · 不同意</button></div>`).join("")}</div>`:""}
     <div><b>Bonus · 奖励时间</b> <span class="muted small">added to today · 加到今天</span>
@@ -70,6 +71,16 @@ function netHtml(){
         <label class="small">Rest after (min)<input data-nc="session" type="number" value="${s.session}"></label>
         <label class="small">Rest length (min)<input data-nc="rest" type="number" value="${s.rest}"></label>
       </div>
+      <div style="margin-top:12px"><b>Learning first · 先学习再上网</b>
+        <div class="muted small">Start each day with ${s.learn_min}% of the minutes; earn the rest as today’s learning goes from ${s.learn_lo}% to ${s.learn_hi}%. · 每天先给 ${s.learn_min}% 的时间，学习进度从 ${s.learn_lo}% 到 ${s.learn_hi}% 按比例挣回剩下的。</div>
+        <div class="acc-row net-set" style="margin-top:8px">
+          <label class="small">On · 开<select data-nc="learn"><option value="1" ${s.learn_on?"selected":""}>On</option><option value="0" ${s.learn_on?"":"selected"}>Off</option></select></label>
+          <label class="small">Learning of · 看谁的进度<select id="netLU">${netAccOpts(s.learn_user)}</select></label>
+          <label class="small">From (date) · 开始日期<input data-nc="learn_from" type="date" value="${esc(s.learn_from||"")}"></label>
+          <label class="small">Start with (%)<input data-nc="learn_min" type="number" value="${s.learn_min}"></label>
+          <label class="small">Earning starts at (%)<input data-nc="learn_lo" type="number" value="${s.learn_lo}"></label>
+          <label class="small">All the time at (%)<input data-nc="learn_hi" type="number" value="${s.learn_hi}"></label>
+        </div></div>
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="netSave">Save · 保存</button>
         <button class="btn" data-nen="${s.enabled?0:1}">${s.enabled?"Turn all limits off · 暂停全部限制":"Turn limits on · 打开限制"}</button></div>
       <div style="margin-top:12px"><b>Children’s devices · 管住的设备</b>${(s.devices||[]).map(d=>`<div class="mrow"><span class="${d.online?"ok":"no"}">●</span><span class="grow"><b class="no-zh">${esc(d.name)}</b> <span class="muted tiny">${esc(d.mac)}${d.ip?" · "+esc(d.ip):""}</span></span><button class="btn ghost" data-ndel="${esc(d.mac)}">Remove</button></div>`).join("")||`<div class="muted small">No devices yet. Pick the children’s devices below. · 还没有设备，从下面选。</div>`}</div>
@@ -82,6 +93,22 @@ function netHtml(){
     <div class="muted tiny">${NET.t?`Updated ${new Date(NET.t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}`:""}</div>
   </div>`;
 }
+/* learning first: how much of today's time the learning has earned so far */
+function netLearnHtml(s){
+  if(!s.learn_on)return "";
+  if(!s.learn)return `<div class="muted small">Learning first starts on ${esc(s.learn_from)}. · 先学习再上网从 ${esc(s.learn_from)} 开始。</div>`;
+  const err=s.progress_err&&s.progress_err!=="ok"?(s.progress_err==="no_account"?"Pick whose learning counts in Settings below. · 请在下面设置里选孩子。":"Could not read the learning progress just now ("+esc(s.progress_err)+"); using the last one. · 暂时读不到学习进度，先用上一次的。"):"";
+  const fp=Math.min(100,s.progress/Math.max(1,s.learn_hi)*100), mk=s.learn_lo/Math.max(1,s.learn_hi)*100;
+  return `<div class="stack" style="gap:6px;background:var(--raised);border-radius:14px;padding:12px">
+    <div><b>Learning ${s.progress}% → ${s.share}% of today’s time</b> <span class="muted small">· ${s.base} of ${s.full} min${s.share<100?` · ${s.learn_hi}% learning gives all ${s.full}`:" · all earned"}</span>
+      <div class="muted small">学习进度 ${s.progress}%，今天可用 ${s.share}% 的时间（${s.base}/${s.full} 分钟）${s.share<100?`；学到 ${s.learn_hi}% 就有全部时间`:"；全部挣到了"}</div></div>
+    <div style="position:relative;height:10px;border-radius:6px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden">
+      <i style="position:absolute;left:0;top:0;bottom:0;width:${fp}%;background:${s.share>=100?"var(--green-fill)":"var(--orange-fill)"};border-radius:6px"></i>
+      <i style="position:absolute;left:${mk}%;top:0;bottom:0;width:2px;background:var(--fg);opacity:.35"></i></div>
+    <div class="muted tiny">Learning = the average of today’s must-do blocks on the study site${s.learn_user?` (${esc(s.learn_user)})`:""}${s.progress_t?` · read ${nhm(s.progress_t)}`:""}. · 学习进度 = 今日必做各项进度的平均。</div>
+    ${err?`<div class="notice warn">${err}</div>`:""}</div>`;
+}
+const netAccOpts=u=>`<option value="">${u?esc(u)+" (keep)":"Pick a child · 选孩子"}</option>`+(typeof ACC!=="undefined"?ACC:[]).map((a,i)=>a.user?`<option value="${i}" ${String(a.user).toLowerCase()===u?"selected":""}>${esc(a.name)} (${esc(String(a.user).toLowerCase())})</option>`:"").join("");
 function netPaint(){
   const box=document.getElementById("netBox"); if(!box)return;
   box.innerHTML=netHtml();
@@ -93,7 +120,12 @@ function netPaint(){
   q("[data-nen]").forEach(b=>b.onclick=()=>act({a:"config",enabled:b.dataset.nen}));
   const g=id=>box.querySelector("#"+id);
   if(g("netBX"))g("netBX").onclick=()=>{const v=+g("netBN").value;if(v>0)act({a:"bonus",min:String(Math.round(v)),note:"bonus"});};
-  if(g("netSave"))g("netSave").onclick=()=>{const p={a:"config"};q("[data-nc]").forEach(i=>p[i.dataset.nc]=i.value);act(p);};
+  if(g("netSave"))g("netSave").onclick=()=>{const p={a:"config"};q("[data-nc]").forEach(i=>p[i.dataset.nc]=i.value);
+    if(!p.learn_from)p.learn_from="none";
+    if(+p.learn_hi<=+p.learn_lo){alert("“All the time at” must be higher than “Earning starts at”. · 两个百分比要前小后大。");return;}
+    const lu=g("netLU"), a=lu&&lu.value!==""?ACC[+lu.value]:null; // the child's study login: the router reads their progress with it
+    if(a&&a.user){p.learn_user=String(a.user).trim().toLowerCase();p.learn_pass=a.pass;}
+    act(p);};
   if(g("netAdd"))g("netAdd").onclick=()=>{const m=g("netCl").value;if(!m){alert("Pick a device first · 先选一台设备");return;}act({a:"dev_add",mac:m,name:g("netDN").value||g("netCl").selectedOptions[0].text.split(" · ")[0]});};
   if(g("netMore"))g("netMore").ontoggle=e=>{NET.open=e.target.open;};
 }

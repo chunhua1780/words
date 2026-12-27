@@ -2,6 +2,7 @@
 # Install netlimit on the router. Copy this folder to the router (e.g. /tmp/netlimit) and run: sh install.sh
 set -e
 cd "$(dirname "$0")"
+command -v curl >/dev/null || { opkg update && opkg install curl ca-bundle; }
 command -v nft >/dev/null || { echo "This router has no nftables (nft). Needs OpenWrt/ImmortalWrt 22.03 or later."; exit 1; }
 
 install -m 755 netlimit /usr/sbin/netlimit
@@ -19,6 +20,7 @@ fi
 
 # count every minute
 grep -q '/usr/sbin/netlimit tick' /etc/crontabs/root 2>/dev/null || echo '* * * * * /usr/sbin/netlimit tick' >> /etc/crontabs/root
+grep -q '/usr/sbin/netlimit progress' /etc/crontabs/root 2>/dev/null || echo '*/5 * * * * /usr/sbin/netlimit progress' >> /etc/crontabs/root
 /etc/init.d/cron enable; /etc/init.d/cron restart
 
 # keep these files across firmware upgrades

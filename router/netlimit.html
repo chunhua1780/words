@@ -40,7 +40,7 @@
     </div>
     <div id="reqs"></div>
   </div>
-  <div class="muted" style="text-align:center">规则：所有设备一起算。周一到周五 90 分钟，周末 180 分钟；连续玩 30 分钟休息 15 分钟。</div>
+  <div class="muted" style="text-align:center">规则：所有设备一起算。周一到周五 90 分钟，周末 180 分钟；连续玩 30 分钟休息 15 分钟。每天先有一半时间，完成今日必做挣回另一半。</div>
 </main>
 <script>
 const API="/cgi-bin/netlimit";
@@ -60,7 +60,10 @@ function paint(){
   document.getElementById("now").innerHTML=`<h1>上网时间 · Screen time</h1>
     <span class="st ${S.mode}">${LABEL[S.mode]||S.mode}</span>
     <div style="margin-top:14px"><span class="big">${S.left}</span> 分钟剩下 <span class="muted">· 今天一共 ${S.quota} 分钟${S.bonus?`（含奖励 ${S.bonus}）`:""}，已用 ${S.used}</span></div>
-    <div class="bar"><i style="width:${p}%"></i></div><div>${line}</div>`;
+    <div class="bar"><i style="width:${p}%"></i></div><div>${line}</div>
+    ${S.learn?`<div style="margin-top:14px"><b>学习进度 ${S.progress}% → 今天可用 ${S.share}% 的时间</b>
+      <div class="muted">${S.share<100?`今日必做学到 ${S.learn_hi}%，就能拿到全部 ${S.full} 分钟（现在 ${S.base} 分钟）。学得越多，时间越多！`:`全部 ${S.full} 分钟都挣到了，真棒！`}</div>
+      <div class="bar"><i style="width:${Math.min(100,S.progress/Math.max(1,S.learn_hi)*100)}%;background:${S.share>=100?"var(--green)":"var(--orange)"}"></i></div></div>`:""}`;
   document.getElementById("reqs").innerHTML=(S.requests||[]).slice(-5).reverse().map(r=>`<div class="req">${r.status==="wait"?"⏳ 等待中":r.status==="ok"?"✅ 同意了":"❌ 没同意"} · ${r.min} 分钟${r.why?" · "+esc(r.why):""} <span class="muted">${hm(r.t)}</span></div>`).join("");
 }
 async function load(){try{const r=await fetch(API+"?a=status",{cache:"no-store"});S=await r.json();paint();}catch(e){document.getElementById("now").innerHTML='<span class="muted">连不上路由器</span>';}}

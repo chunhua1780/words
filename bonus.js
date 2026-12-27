@@ -16,16 +16,39 @@ async function bonusPing(act,force){
   try{
     const r=await fetch(BONUS_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user:Store.user,pass:Store.pass,act:act||undefined})});
     const j=await r.json().catch(()=>null);
-    if(j&&j.kid){BONUS=Object.assign(j,{u:Store.user});if(j.error==="empty")BONUS.msg="Not enough bonus yet. 奖励时间还不够。";}
+    if(j&&j.kid){BONUS=Object.assign(j,{u:Store.user,d:today()});if(j.error==="empty")BONUS.msg="Not enough bonus yet. 奖励时间还不够。";}
     else if(j&&(j.error==="off"||j.error==="nokid"||j.error==="login"))BONUS=null;
     try{localStorage.setItem("ws_bonus",JSON.stringify(BONUS));}catch(e){}
   }catch(e){}
   bonusBusy=false; bonusPaint();
 }
+/* Learning first (home screen time): the day starts with half the screen time; doing today's must-do earns the rest.
+   The home cloud sends the rule and today's full minutes (b.learn); the progress here is worked out on this page,
+   so the bar moves as soon as a block is done (the cloud reads the same number from the saved record). */
+function learnNow(){
+  const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user||b.d!==today())return null;
+  const L=b.learn; if(!L||!L.on||L.free||L.full==null)return null;
+  let p=+L.p||0; if(typeof mustProgress==="function"){try{const q=mustProgress();if(q!=null)p=Math.max(p,q);}catch(e){}}
+  p=Math.max(0,Math.min(100,Math.round(p)));
+  const f=L.hi>L.lo?(p-L.lo)/(L.hi-L.lo):(p>=L.hi?1:0), share=Math.round(L.min+(100-L.min)*Math.max(0,Math.min(1,f)));
+  return {p,share,hi:L.hi,lo:L.lo,full:L.full,cap:Math.round(L.full*share/100)};
+}
+function learnHtml(){
+  const L=learnNow(); if(!L)return "";
+  const all=L.share>=100, need=Math.max(0,L.hi-L.p);
+  return `<section class="card learn-card ${all?"all":""}">
+    <div class="bn-head"><span class="bn-star">${all?"🎉":"📘"}</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
+      <div class="bn-big"><b>${L.cap}</b> of ${L.full} min</div></div></div>
+    <div class="ln-bar"><i style="width:${Math.min(100,L.p/Math.max(1,L.hi)*100)}%"></i><b style="left:${L.lo/Math.max(1,L.hi)*100}%"></b></div>
+    <div class="muted small">Today’s must-do: <b>${L.p}%</b> done. ${all?`You have earned all ${L.full} minutes. Well done!`:`Do ${need}% more to get all ${L.full} minutes.`}
+      <span>今日必做完成 ${L.p}%。${all?`全部 ${L.full} 分钟都挣到了，真棒！`:`再完成 ${need}% 就有全部 ${L.full} 分钟。`}</span></div>
+    <div class="muted small">Half the time to start; learning from ${L.lo}% to ${L.hi}% earns the rest. 每天先有一半时间，必做从 ${L.lo}% 做到 ${L.hi}%，挣回另一半。</div>
+  </section>`;
+}
 function bonusBanner(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user)return `<div id="bonusCard"></div>`;
   const t=b.today||{}, acc=t.acc!=null?` · ${t.acc}% right`:"";
-  return `<div id="bonusCard"><section class="card bonus-card ${b.on?"on":""}">
+  return `<div id="bonusCard">${learnHtml()}<section class="card bonus-card ${b.on?"on":""}">
     <div class="bn-head"><span class="bn-star">⭐</span><div class="bn-txt"><h2>Bonus time 奖励时间</h2>
       <div class="bn-big"><b>${b.bal}</b> min</div></div>
       ${b.on?`<button class="btn" data-bonus="off">Stop for now 先停下</button>`:b.bal>0?`<button class="btn primary" data-bonus="on">Use my bonus 用奖励时间</button>`:""}</div>
@@ -42,7 +65,8 @@ function bonusDoneHtml(){
   const t=b.today||{};
   return `<div class="bonusDone"><div class="bd-star">⭐</div><div><b>Bonus earned today: +${t.m||0} min</b> <span>今天攒了${t.m||0}分钟奖励。</span>
     <div>You have <b>${b.bal} min</b> bonus time saved. <span>奖励时间一共存了${b.bal}分钟。</span></div>
-    <div class="muted small">Studied ${t.min||0} min${t.acc!=null?` · ${t.acc}% right`:""}. <span>今天学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div></div></div>`;
+    <div class="muted small">Studied ${t.min||0} min${t.acc!=null?` · ${t.acc}% right`:""}. <span>今天学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
+    ${(()=>{const L=learnNow();return L?`<div><b>Screen time today: ${L.cap} of ${L.full} min${L.share>=100?" · all earned!":""}</b> <span>今天的上网时间：${L.cap}/${L.full} 分钟${L.share>=100?"，全部挣到了！":""}</span></div>`:"";})()}</div></div>`;
 }
 function bonusDone(){   // the study record is saved a few seconds after the last answer: ask again then
   if(Date.now()-bonusDoneAt>30e3){bonusDoneAt=Date.now();setTimeout(()=>bonusPing("",true),6000);setTimeout(()=>bonusPing("",true),20000);}
@@ -56,8 +80,10 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
 .bonus-card.on{border-color:#22a06b;background:linear-gradient(135deg,#e9fbf1,#fff)}
 .bn-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bn-star{font-size:34px}.bn-txt{flex:1;min-width:140px}
 .bonusDone{display:flex;gap:12px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;border:2px solid #f5c542;background:rgba(245,197,66,.12);text-align:left}.bd-star{font-size:34px}
+.learn-card{border:2px solid #6aa7f5;background:linear-gradient(135deg,#eef5ff,#fff);margin-bottom:14px}.learn-card.all{border-color:#22a06b;background:linear-gradient(135deg,#e9fbf1,#fff)}
+.ln-bar{position:relative;height:12px;border-radius:6px;background:rgba(127,127,127,.2);margin:10px 0 8px;overflow:hidden}.ln-bar i{position:absolute;left:0;top:0;bottom:0;background:#f0a04b;border-radius:6px}.learn-card.all .ln-bar i{background:#22a06b}.ln-bar b{position:absolute;top:0;bottom:0;width:2px;background:currentColor;opacity:.35}
 .bn-txt h2{margin:0}.bn-big{font-size:15px}.bn-big b{font-size:30px}.bn-on{margin:8px 0;font-weight:600;color:#137a4d}
-@media (prefers-color-scheme:dark){.bonus-card{background:none}.bonus-card.on{background:none}}`;document.head.appendChild(s);})();
+@media (prefers-color-scheme:dark){.bonus-card{background:none}.bonus-card.on{background:none}.learn-card,.learn-card.all{background:none}}`;document.head.appendChild(s);})();
 setInterval(()=>{if(document.visibilityState==="visible")bonusPing();},3*60e3);
 /* Studying on this page right now: tell the home router not to count this iPad's time
    and not to start the iPad break (only while the page is open and being used). */

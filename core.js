@@ -156,7 +156,7 @@ const Store={
   save(){
     if(!this.book)return;
     this.book.updated=Date.now();this.dirty=true;
-    if(typeof mustProgress==="function")try{const p=mustProgress(),t=today(),o=this.book.prog||{}; // today's learning progress, read by the home router for screen time
+    if(typeof mustProgress==="function")try{const p=mustProgress(),t=today(),o=this.book.prog||{}; // today's learning progress, read by the screen-time system
       if(p!=null)this.book.prog={d:t,p:o.d===t?Math.max(o.p||0,p):p};}catch(e){}
     this.writeLocal();this.setStatus("saving");
     clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),1500);

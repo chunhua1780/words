@@ -58,7 +58,7 @@ const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m
 
 /* Today's learning progress, 0-100: the average progress of today's must-do blocks (each block counts the same, a block
    half done counts half). With no must-do today it is 100. Saved with the account (book.prog) when the child's work is saved,
-   so the home router can give screen time for it (words repo: router/netlimit). */
+   so the home screen-time system (crewdeck.app, bonus.js) can give screen time for it. */
 function mustProgress(t=today()){
   const b=B(); if(!b)return null;
   const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return 100;

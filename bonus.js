@@ -33,7 +33,8 @@ async function bonusPing(act,force){
    the cloud checks the same numbers when it reads the account, and only its numbers unlock time. */
 function learnCalc(R,c,a,none){
   const e={met:false,score:null,P:0,share:R.base,bonus:0};
-  if(none||a==null)return e; e.score=Math.min(c,a); if(c<R.thrC||a<R.thrA)return e;
+  if(none){e.share=100;return e;} // a normal day with no must-do set: all the normal time, no bonus
+  if(a==null)return e; e.score=Math.min(c,a); if(c<R.thrC||a<R.thrA)return e;
   const T=Math.max(R.thrC,R.thrA); e.met=true; e.P=Math.round(Math.max(0,Math.min(1,(e.score-T)/Math.max(1,100-T)))*1000)/1000;
   e.share=Math.round((R.restore+(100-R.restore)*e.P)*10)/10; e.bonus=Math.min(R.bonusMax,Math.round(R.bonusMin+(R.bonusMax-R.bonusMin)*e.P)); return e;
 }
@@ -52,6 +53,8 @@ function learnHtml(){
   </section>`;
   const L=learnNow(); if(!L)return "";
   const R=L.R, e=L.e, all=L.share>=100, aTxt=L.a==null?"–":L.a+"%";
+  if(L.none)return `<section class="card learn-card all"><div class="bn-head"><span class="bn-star">📗</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
+      <div class="bn-big"><b>${L.full}</b> of ${L.full} min</div><div class="muted">No must-do today, so you have all your normal time (no bonus today). 今天没有必做：全部正常时间（今天没有奖励）。</div></div></div></section>`;
   const need=[L.c<R.thrC?`finish ${R.thrC}% of the must-do (now ${L.c}%)`:"",L.a==null||L.a<R.thrA?`get ${R.thrA}% right (now ${L.a==null?"no answers yet":L.a+"%"})`:""].filter(Boolean);
   const needZh=[L.c<R.thrC?`必做完成到 ${R.thrC}%（现在 ${L.c}%）`:"",L.a==null||L.a<R.thrA?`正确率到 ${R.thrA}%（现在 ${L.a==null?"还没答题":L.a+"%"}）`:""].filter(Boolean);
   const wait=e.share>L.share?`<div class="muted small">Checking your work… the new time shows within a few minutes. 正在核对，几分钟内更新。</div>`:"";
@@ -78,7 +81,7 @@ function bonusBanner(){
     ${b.on?`<div class="bn-on">The bonus is on: your screen time comes from the bonus now. 正在用奖励时间，不扣今天的时间。</div>`:""}
     ${b.msg?`<div class="bn-on">${esc(b.msg)}</div>`:""}
     <div class="muted small">Today: +${t.m||0} min earned · studied ${t.min||0} min${acc}. <span>今天攒了${t.m||0}分钟，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
-    ${(()=>{const L=learnNow();if(!L)return "";return L.bonus>0?`<div class="bn-on" style="color:#22a06b">Bonus from today’s must-do: ${L.bonus} min. 今天必做挣的奖励：${L.bonus} 分钟。</div>`
+    ${(()=>{const L=learnNow();if(!L)return "";if(L.none)return `<div class="bn-on" style="color:#b25e09">No must-do today, so no bonus today. 今天没有必做，没有奖励。</div>`;return L.bonus>0?`<div class="bn-on" style="color:#22a06b">Bonus from today’s must-do: ${L.bonus} min. 今天必做挣的奖励：${L.bonus} 分钟。</div>`
       :`<div class="bn-on" style="color:#b25e09">Bonus starts at ${L.R.thrC}% done and ${L.R.thrA}% right: ${L.R.bonusMin} to ${L.R.bonusMax} min a day. 必做完成 ${L.R.thrC}% 且正确 ${L.R.thrA}% 才有奖励：每天 ${L.R.bonusMin}–${L.R.bonusMax} 分钟。</div>`;})()}
   </section></div>`;
 }

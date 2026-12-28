@@ -56,15 +56,26 @@ const mustCfg0=()=>{const m=(B().prefs||{}).must;
   return {on:!!m.on,mode:m.mode||"every",date:m.date||"",items,lock:m.lock!==false,fl:true,uc:true,a2:true,fr:true,cw:true};};
 const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m.mode==="every"||m.date===t);};
 
-/* Today's learning progress, 0-100: the average progress of today's must-do blocks (each block counts the same, a block
-   half done counts half). With no must-do today it is 100. Saved with the account (book.prog) when the child's work is saved,
-   so the home screen-time system (crewdeck.app, bonus.js) can give screen time for it. */
-function mustProgress(t=today()){
+/* Today's must-do score for screen time and bonus minutes (home screen-time system, crewdeck.app):
+   c = completion 0-100: the average progress of today's must-do blocks (a block half done counts half).
+       A block with nothing to do today (no mistakes to fix, no spelling test coming) is left out, so nothing
+       counts as done without being worked on; nothing done = 0.
+   a = accuracy 0-100: right ÷ answered over all of today's must-do blocks with answers (null = nothing answered yet).
+   none = 1 when no must-do is set for today. Saved with the account (book.prog) when the child's work is saved. */
+const mustNothing=(k,t,s)=>(k==="fix"&&s.done&&!((mLog("fx:"+t)||{}).n))||(k==="ftest"&&!nextTestList(t));
+function mustScore(t=today()){
   const b=B(); if(!b)return null;
-  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return 100;
-  const ps=m.items.map(k=>{try{const s=mustStatus(k,t);return s.done?1:Math.max(0,Math.min(1,+s.p||0));}catch(e){return 0;}});
-  return Math.round(ps.reduce((x,y)=>x+y,0)/ps.length*100);
+  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:100,a:null,n:0,k:0,none:1};
+  let sp=0,k=0,r=0,n=0;
+  for(const key of m.items){
+    let s; try{s=mustStatus(key,t);}catch(e){s={done:false,p:0,acc:null};}
+    if(mustNothing(key,t,s))continue;
+    k++; sp+=s.done?1:Math.max(0,Math.min(1,+s.p||0));
+    if(s.acc&&+s.acc.n>0){r+=Math.min(+s.acc.r||0,+s.acc.n);n+=+s.acc.n;}
+  }
+  return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,n,k,none:0};
 }
+const mustProgress=(t=today())=>{const s=mustScore(t);return s?s.c:null;};
 
 /* ---------- how each block is going (only reads saved data, so the parent page can use it too) ---------- */
 const mLog=k=>((B().maths||{}).log||{})[k]||null;

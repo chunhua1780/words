@@ -111,7 +111,7 @@ function mergeBooks(a,b){
   }
   return {name:a.name||b.name,words:mergeMap(a.words,b.words),tests:mergeMap(a.tests,b.tests),lists,listsV:Math.max(a.listsV,b.listsV),deleted:del,log,reading,maths,eng,
     time,best:Math.max(a.best,b.best),prefs:((a.prefs.u||0)>=(b.prefs.u||0)?a.prefs:b.prefs),
-    prog:(a.prog.d||"")!==(b.prog.d||"")?((a.prog.d||"")>(b.prog.d||"")?a.prog:b.prog):{...b.prog,p:Math.max(a.prog.p||0,b.prog.p||0)}, // today's learning progress (the higher one)
+    prog:(a.prog.d||"")!==(b.prog.d||"")?((a.prog.d||"")>(b.prog.d||"")?a.prog:b.prog):((a.prog.u||0)>=(b.prog.u||0)?a.prog:b.prog), // today's must-do score (the newer one)
     updated:Math.max(a.updated,b.updated)};
 }
 
@@ -156,8 +156,8 @@ const Store={
   save(){
     if(!this.book)return;
     this.book.updated=Date.now();this.dirty=true;
-    if(typeof mustProgress==="function")try{const p=mustProgress(),t=today(),o=this.book.prog||{}; // today's learning progress, read by the screen-time system
-      if(p!=null)this.book.prog={d:t,p:o.d===t?Math.max(o.p||0,p):p};}catch(e){}
+    if(typeof mustScore==="function")try{const s=mustScore(); // today's must-do completion and accuracy, read by the screen-time system
+      if(s)this.book.prog={d:today(),p:s.c,c:s.c,a:s.a,n:s.n,k:s.k,none:s.none,u:Date.now()};}catch(e){}
     this.writeLocal();this.setStatus("saving");
     clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),1500);
   },

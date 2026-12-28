@@ -22,27 +22,33 @@ async function bonusPing(act,force){
   }catch(e){}
   bonusBusy=false; bonusPaint();
 }
-/* Learning first (home screen time): the day starts with half the screen time; doing today's must-do earns the rest.
-   The home cloud sends the rule and today's full minutes (b.learn); the progress here is worked out on this page,
-   so the bar moves as soon as a block is done (the cloud reads the same number from the saved record). */
+/* Learning first (home screen time): the day starts with half the screen time. The other half comes from today's
+   must-do: how much is done (80% done = all of it) times how many answers are right (90% right = all of it, under 50% = none).
+   Full time only with 80%+ done and 90%+ right. Bonus minutes are only saved once 80% of the must-do is done.
+   The home cloud sends the rule and today's full minutes (b.learn); completion and accuracy are worked out on this page
+   (mustScore in must.js), so the bar moves as soon as work is done. */
 function learnNow(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user||b.d!==today())return null;
   const L=b.learn; if(!L||!L.on||L.free||L.full==null)return null;
-  let p=+L.p||0; if(typeof mustProgress==="function"){try{const q=mustProgress();if(q!=null)p=Math.max(p,q);}catch(e){}}
-  p=Math.max(0,Math.min(100,Math.round(p)));
-  const f=L.hi>L.lo?(p-L.lo)/(L.hi-L.lo):(p>=L.hi?1:0), share=Math.round(L.min+(100-L.min)*Math.max(0,Math.min(1,f)));
-  return {p,share,hi:L.hi,lo:L.lo,full:L.full,cap:Math.round(L.full*share/100)};
+  let s=null; if(typeof mustScore==="function"){try{s=mustScore();}catch(e){}}
+  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, none=s?!!s.none:!!L.none;
+  const cl=x=>Math.max(0,Math.min(1,x)), cf=cl(c/(L.cFull||80)), af=a==null?0:cl((a-(L.aFloor??50))/((L.aFull||90)-(L.aFloor??50)));
+  const share=Math.max(+L.share||0,none?100:Math.round(L.min+(100-L.min)*cf*af));
+  return {c,a,none,share,cFull:L.cFull||80,aFull:L.aFull||90,cBonus:L.cBonus??80,full:L.full,cap:Math.round(L.full*share/100)};
 }
 function learnHtml(){
   const L=learnNow(); if(!L)return "";
-  const all=L.share>=100, need=Math.max(0,L.hi-L.p);
+  const all=L.share>=100, cOk=L.c>=L.cFull, aOk=L.a!=null&&L.a>=L.aFull;
+  const need=all?"":[!cOk?`finish ${L.cFull}% of the must-do (now ${L.c}%)`:"",!aOk?`get ${L.aFull}% right (now ${L.a==null?"no answers yet":L.a+"%"})`:""].filter(Boolean).join(" and ");
+  const needZh=all?"":[!cOk?`必做完成到 ${L.cFull}%（现在 ${L.c}%）`:"",!aOk?`正确率到 ${L.aFull}%（现在 ${L.a==null?"还没答题":L.a+"%"}）`:""].filter(Boolean).join("，");
   return `<section class="card learn-card ${all?"all":""}">
     <div class="bn-head"><span class="bn-star">${all?"🎉":"📘"}</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
       <div class="bn-big"><b>${L.cap}</b> of ${L.full} min</div></div></div>
-    <div class="ln-bar"><i style="width:${Math.min(100,L.p/Math.max(1,L.hi)*100)}%"></i><b style="left:${L.lo/Math.max(1,L.hi)*100}%"></b></div>
-    <div class="muted small">Today’s must-do: <b>${L.p}%</b> done. ${all?`You have earned all ${L.full} minutes. Well done!`:`Do ${need}% more to get all ${L.full} minutes.`}
-      <span>今日必做完成 ${L.p}%。${all?`全部 ${L.full} 分钟都挣到了，真棒！`:`再完成 ${need}% 就有全部 ${L.full} 分钟。`}</span></div>
-    <div class="muted small">Half the time to start; learning from ${L.lo}% to ${L.hi}% earns the rest. 每天先有一半时间，必做从 ${L.lo}% 做到 ${L.hi}%，挣回另一半。</div>
+    <div class="ln-row"><span>Done 完成</span><div class="ln-bar"><i style="width:${Math.min(100,L.c/L.cFull*100)}%"></i></div><b>${L.c}%</b></div>
+    <div class="ln-row"><span>Right 正确</span><div class="ln-bar"><i style="width:${L.a==null?0:Math.min(100,L.a/L.aFull*100)}%"></i></div><b>${L.a==null?"–":L.a+"%"}</b></div>
+    <div class="muted small">${all?`You have earned all ${L.full} minutes. Well done!`:`To get all ${L.full} minutes: ${need}.`}
+      <span>${all?`全部 ${L.full} 分钟都挣到了，真棒！`:`要拿到全部 ${L.full} 分钟：${needZh}。`}</span></div>
+    <div class="muted small">Half the time to start. The rest comes from finishing the must-do and getting answers right: ${L.cFull}% done and ${L.aFull}% right gives it all. 每天先有一半时间，另一半看必做完成多少、对多少：完成 ${L.cFull}% 且正确率 ${L.aFull}% 就全有。</div>
   </section>`;
 }
 function bonusBanner(){
@@ -55,6 +61,7 @@ function bonusBanner(){
     ${b.on?`<div class="bn-on">The bonus is on: your screen time comes from the bonus now. 正在用奖励时间，不扣今天的时间。</div>`:""}
     ${b.msg?`<div class="bn-on">${esc(b.msg)}</div>`:""}
     <div class="muted small">Today: +${t.m||0} min earned · studied ${t.min||0} min${acc}. <span>今天攒了${t.m||0}分钟，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
+    ${(()=>{const L=learnNow();return L&&!L.none&&L.c<L.cBonus?`<div class="bn-on" style="color:#b25e09">Finish ${L.cBonus}% of today’s must-do to save bonus minutes (now ${L.c}%). 今日必做完成 ${L.cBonus}% 才能攒奖励时间（现在 ${L.c}%）。</div>`:"";})()}
     <div class="muted small">Study ${b.per||3} min = 1 bonus min · 90%+ right gets the most · up to ${b.max||30} a day. 学 ${b.per||3} 分钟攒 1 分钟，正确率越高攒得越多，每天最多 ${b.max||30} 分钟。</div>
   </section></div>`;
 }
@@ -81,7 +88,8 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
 .bn-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bn-star{font-size:34px}.bn-txt{flex:1;min-width:140px}
 .bonusDone{display:flex;gap:12px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;border:2px solid #f5c542;background:rgba(245,197,66,.12);text-align:left}.bd-star{font-size:34px}
 .learn-card{border:2px solid #6aa7f5;background:linear-gradient(135deg,#eef5ff,#fff);margin-bottom:14px}.learn-card.all{border-color:#22a06b;background:linear-gradient(135deg,#e9fbf1,#fff)}
-.ln-bar{position:relative;height:12px;border-radius:6px;background:rgba(127,127,127,.2);margin:10px 0 8px;overflow:hidden}.ln-bar i{position:absolute;left:0;top:0;bottom:0;background:#f0a04b;border-radius:6px}.learn-card.all .ln-bar i{background:#22a06b}.ln-bar b{position:absolute;top:0;bottom:0;width:2px;background:currentColor;opacity:.35}
+.ln-row{display:flex;align-items:center;gap:10px;margin:8px 0}.ln-row span{min-width:92px;font-size:14px}.ln-row b{min-width:44px;text-align:right}
+.ln-bar{position:relative;flex:1;height:12px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden}.ln-bar i{position:absolute;left:0;top:0;bottom:0;background:#f0a04b;border-radius:6px}.learn-card.all .ln-bar i{background:#22a06b}
 .bn-txt h2{margin:0}.bn-big{font-size:15px}.bn-big b{font-size:30px}.bn-on{margin:8px 0;font-weight:600;color:#137a4d}
 @media (prefers-color-scheme:dark){.bonus-card{background:none}.bonus-card.on{background:none}.learn-card,.learn-card.all{background:none}}`;document.head.appendChild(s);})();
 setInterval(()=>{if(document.visibilityState==="visible")bonusPing();},3*60e3);

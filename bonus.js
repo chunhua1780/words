@@ -23,8 +23,8 @@ async function bonusPing(act,force){
   bonusBusy=false; bonusPaint();
 }
 /* Learning first (home screen time): the day starts with half the screen time. The other half comes from today's
-   must-do: how much is done (80% done = all of it) times how many answers are right (90% right = all of it, under 50% = none).
-   Full time only with 80%+ done and 90%+ right. Bonus minutes are only saved once 80% of the must-do is done.
+   must-do: how much is done (80% done = all of it) times how many answers are right (80% right = all of it, under 50% = none).
+   Full time with 80%+ done and 80%+ right. Bonus minutes start at 80% done and 80% right: up to max × done × right.
    The home cloud sends the rule and today's full minutes (b.learn); completion and accuracy are worked out on this page
    (mustScore in must.js), so the bar moves as soon as work is done. */
 function learnNow(){
@@ -32,9 +32,9 @@ function learnNow(){
   const L=b.learn; if(!L||!L.on||L.free||L.full==null)return null;
   let s=null; if(typeof mustScore==="function"){try{s=mustScore();}catch(e){}}
   const c=s?s.c:(+L.c||0), a=s?s.a:L.a, none=s?!!s.none:!!L.none;
-  const cl=x=>Math.max(0,Math.min(1,x)), cf=cl(c/(L.cFull||80)), af=a==null?0:cl((a-(L.aFloor??50))/((L.aFull||90)-(L.aFloor??50)));
+  const cl=x=>Math.max(0,Math.min(1,x)), cf=cl(c/(L.cFull||80)), af=a==null?0:cl((a-(L.aFloor??50))/((L.aFull||80)-(L.aFloor??50)));
   const share=Math.max(+L.share||0,none?100:Math.round(L.min+(100-L.min)*cf*af));
-  return {c,a,none,share,cFull:L.cFull||80,aFull:L.aFull||90,cBonus:L.cBonus??80,full:L.full,cap:Math.round(L.full*share/100)};
+  return {c,a,none,share,cFull:L.cFull||80,aFull:L.aFull||80,bC:L.bC??80,bA:L.bA??80,full:L.full,cap:Math.round(L.full*share/100)};
 }
 function learnHtml(){
   const L=learnNow(); if(!L)return "";
@@ -61,8 +61,10 @@ function bonusBanner(){
     ${b.on?`<div class="bn-on">The bonus is on: your screen time comes from the bonus now. 正在用奖励时间，不扣今天的时间。</div>`:""}
     ${b.msg?`<div class="bn-on">${esc(b.msg)}</div>`:""}
     <div class="muted small">Today: +${t.m||0} min earned · studied ${t.min||0} min${acc}. <span>今天攒了${t.m||0}分钟，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
-    ${(()=>{const L=learnNow();return L&&!L.none&&L.c<L.cBonus?`<div class="bn-on" style="color:#b25e09">Finish ${L.cBonus}% of today’s must-do to save bonus minutes (now ${L.c}%). 今日必做完成 ${L.cBonus}% 才能攒奖励时间（现在 ${L.c}%）。</div>`:"";})()}
-    <div class="muted small">Study ${b.per||3} min = 1 bonus min · 90%+ right gets the most · up to ${b.max||30} a day. 学 ${b.per||3} 分钟攒 1 分钟，正确率越高攒得越多，每天最多 ${b.max||30} 分钟。</div>
+    ${(()=>{const L=learnNow();if(!L||L.none)return "";const ok=L.c>=L.bC&&L.a!=null&&L.a>=L.bA,m=ok?Math.round((b.max||30)*L.c/100*L.a/100):0;
+      return ok?`<div class="bn-on" style="color:#22a06b">Bonus today: ${m} min (${L.c}% done × ${L.a}% right). 今天的奖励：${m} 分钟。</div>`
+        :`<div class="bn-on" style="color:#b25e09">Bonus starts at ${L.bC}% done and ${L.bA}% right (now ${L.c}% and ${L.a==null?"–":L.a+"%"}). 必做完成 ${L.bC}% 且正确率 ${L.bA}% 才开始攒奖励。</div>`;})()}
+    <div class="muted small">The more you finish and the more you get right, the more bonus you get · up to ${b.max||30} a day. 完成越多、对得越多，奖励越多，每天最多 ${b.max||30} 分钟。</div>
   </section></div>`;
 }
 /* Shown when today's must-do is all done: what was earned today and how much is saved */

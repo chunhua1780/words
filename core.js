@@ -157,7 +157,7 @@ const Store={
     if(!this.book)return;
     this.book.updated=Date.now();this.dirty=true;
     if(typeof mustScore==="function")try{const s=mustScore(); // today's must-do completion and accuracy, read by the screen-time system
-      if(s)this.book.prog={d:today(),p:s.c,c:s.c,a:s.a,n:s.n,k:s.k,none:s.none,u:Date.now()};}catch(e){}
+      if(s)this.book.prog=Object.assign({d:today(),p:s.c},s,{u:Date.now()});}catch(e){}
     this.writeLocal();this.setStatus("saving");
     clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),1500);
   },

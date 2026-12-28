@@ -56,24 +56,25 @@ const mustCfg0=()=>{const m=(B().prefs||{}).must;
   return {on:!!m.on,mode:m.mode||"every",date:m.date||"",items,lock:m.lock!==false,fl:true,uc:true,a2:true,fr:true,cw:true};};
 const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m.mode==="every"||m.date===t);};
 
-/* Today's must-do score for screen time and bonus minutes (home screen-time system, crewdeck.app):
-   c = completion 0-100: the average progress of today's must-do blocks (a block half done counts half).
-       A block with nothing to do today (no mistakes to fix, no spelling test coming) is left out, so nothing
-       counts as done without being worked on; nothing done = 0.
-   a = accuracy 0-100: right ÷ answered over all of today's must-do blocks with answers (null = nothing answered yet).
-   none = 1 when no must-do is set for today. Saved with the account (book.prog) when the child's work is saved. */
+/* Today's must-do score for screen time and bonus minutes (home screen-time system, crewdeck.app, which checks it):
+   c = completion 0-100: the average progress of every must-do block (skipped or unanswered = 0, half done = half).
+       Only "fix my mistakes" with no mistakes and "spelling test words" with no test coming are left out (nothing set).
+   a = accuracy 0-100: right ÷ answered over today's must-do blocks only (optional work does not count); null = no answers.
+   blocks = each block {k, p, done, r, n} (or {k, skip}), so the cloud and the parent can check every number.
+   none = 1 when no must-do is set for today (then there is no extra time or bonus). Saved in book.prog on every save. */
 const mustNothing=(k,t,s)=>(k==="fix"&&s.done&&!((mLog("fx:"+t)||{}).n))||(k==="ftest"&&!nextTestList(t));
 function mustScore(t=today()){
   const b=B(); if(!b)return null;
-  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:100,a:null,n:0,k:0,none:1};
-  let sp=0,k=0,r=0,n=0;
+  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:0,a:null,r:0,n:0,k:0,done:0,none:1,blocks:[]};
+  const blocks=[]; let sp=0,k=0,r=0,n=0,dn=0;
   for(const key of m.items){
     let s; try{s=mustStatus(key,t);}catch(e){s={done:false,p:0,acc:null};}
-    if(mustNothing(key,t,s))continue;
-    k++; sp+=s.done?1:Math.max(0,Math.min(1,+s.p||0));
-    if(s.acc&&+s.acc.n>0){r+=Math.min(+s.acc.r||0,+s.acc.n);n+=+s.acc.n;}
+    if(mustNothing(key,t,s)){blocks.push({k:key,skip:key==="fix"?"nomistakes":"notest"});continue;}
+    const p=s.done?1:Math.max(0,Math.min(1,+s.p||0)), bn=s.acc&&+s.acc.n>0?+s.acc.n:0, br=bn?Math.max(0,Math.min(+s.acc.r||0,bn)):0;
+    k++; sp+=p; r+=br; n+=bn; if(s.done)dn++;
+    blocks.push({k:key,p:Math.round(p*1000)/1000,done:s.done?1:0,r:br,n:bn});
   }
-  return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,n,k,none:0};
+  return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,r,n,k,done:dn,none:0,blocks};
 }
 const mustProgress=(t=today())=>{const s=mustScore(t);return s?s.c:null;};
 

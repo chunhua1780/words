@@ -16,9 +16,11 @@ async function bonusPing(act,force){
   try{
     const r=await fetch(BONUS_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user:Store.user,pass:Store.pass,act:act||undefined})});
     const j=await r.json().catch(()=>null);
+    const nl0=!!(BONUS&&BONUS.nolimit&&BONUS.d===today());
     if(j&&j.kid){BONUS=Object.assign(j,{u:Store.user,d:today()});if(j.error==="empty")BONUS.msg="Not enough bonus yet. 奖励时间还不够。";}
     else if(j&&(j.error==="off"||j.error==="nokid"||j.error==="login"))BONUS=null;
     try{localStorage.setItem("ws_bonus",JSON.stringify(BONUS));}catch(e){}
+    if(nl0!==!!(BONUS&&BONUS.nolimit)&&typeof mustGate==="function")try{mustGate();if(typeof render==="function")render();}catch(e){} // No Limitation Day started or ended: show or hide the must-do
   }catch(e){}
   bonusBusy=false; bonusPaint();
 }
@@ -44,6 +46,10 @@ function learnNow(){
     calcCap:Math.round(L.full*e.share/100)};
 }
 function learnHtml(){
+  const b=BONUS; if(b&&b.nolimit&&b.d===today()&&typeof Store!=="undefined"&&b.u===Store.user)return `<section class="card learn-card all">
+    <div class="bn-head"><span class="bn-star">🎉</span><div class="bn-txt"><h2>No Limitation Day 今天是无限制日</h2>
+      <div class="muted">No time limit and no must-do today. Enjoy! Normal rules come back tomorrow. 今天不限时，也没有必做，玩得开心！明天恢复平常的规则。</div></div></div>
+  </section>`;
   const L=learnNow(); if(!L)return "";
   const R=L.R, e=L.e, all=L.share>=100, aTxt=L.a==null?"–":L.a+"%";
   const need=[L.c<R.thrC?`finish ${R.thrC}% of the must-do (now ${L.c}%)`:"",L.a==null||L.a<R.thrA?`get ${R.thrA}% right (now ${L.a==null?"no answers yet":L.a+"%"})`:""].filter(Boolean);

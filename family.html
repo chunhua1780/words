@@ -47,6 +47,7 @@
 </head>
 <body>
 <main id="app"></main>
+<script>window.SB_PROXY=["https://crewdeck.app/api/sb/rpc/","https://crewdeck.chunhua1799.workers.dev/api/sb/rpc/"];</script>
 <script src="core.js"></script>
 <script>
 /* Family Progress: one page for both children (Wendy on the Year 5 site, Candy on the Year 7 site).
@@ -164,11 +165,12 @@ async function pcNetCheck(){PCNET={busy:1}; pcPaint();
   const t=async(u,o)=>{try{const ac=new AbortController();setTimeout(()=>ac.abort(),10000);const r=await fetch(u,Object.assign({cache:"no-store",signal:ac.signal},o||{}));return o&&o.want?r.status===o.want:r.status>0;}catch(e){return false;}};
   const [cd,bk,lr]=await Promise.all([t("https://crewdeck.app/api/time"),t(PC_HOSTS[1]+"/api/parental/state",{headers:{"X-PC-Parent":"check"},want:401}),
     t(SB_URL+"/rest/v1/",{headers:{apikey:SB_KEY}})]);
-  PCNET={crewdeck:cd,backup:bk,learning:lr}; pcPaint(); if(cd||bk)pcLoad();}
+  const lv=lr?false:await t(PC_HOSTS[1]+"/api/sb/rpc/ws_login",{method:"OPTIONS",want:204});
+  PCNET={crewdeck:cd,backup:bk,learning:lr,learnVia:lv}; pcPaint(); if(cd||bk)pcLoad();}
 function pcNetHtml(){const N=PCNET||{busy:1}, ok=v=>v?"✅ reachable · 能连上":"❌ blocked on this network · 这个网络连不上";
   return `<div class="card pc-err" style="font-weight:400;color:inherit"><b>连不上 Crew Deck，正在重试… · Can’t reach Crew Deck, retrying…</b>
     ${N.busy?`<div class="muted small">正在检查网络… · Checking this network…</div>`:`<div class="small" style="margin-top:6px;line-height:1.7">
-      Screen time server (crewdeck.app): ${ok(N.crewdeck)}<br>Screen time backup address: ${ok(N.backup)}<br>Learning data (supabase.co): ${ok(N.learning)}</div>
+      Screen time server (crewdeck.app): ${ok(N.crewdeck)}<br>Screen time backup address: ${ok(N.backup)}<br>Learning data (supabase.co): ${N.learning?ok(true):N.learnVia?"↪ blocked here, loading through the backup · 经备用地址读取":ok(false)}</div>
       ${!N.crewdeck&&!N.backup?`<div class="small" style="margin-top:6px">The family servers are working (the router and the children’s iPads at home are syncing); the network this phone is on now blocks them. Switch to mobile data, or turn Wi-Fi off and on, then tap Refresh. · 家里的系统正常；是这台手机现在的网络（比如酒店 Wi-Fi）拦住了。换成手机流量再点 Refresh。</div>`:""}`}
     <div class="row" style="margin-top:8px"><button class="btn" id="pcRecheck">再检查一次 · Check again</button></div></div>`;}
 document.addEventListener("click",e=>{if(e.target&&e.target.id==="pcRecheck"){PCNET=null;pcLoad();}});

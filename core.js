@@ -8,8 +8,16 @@ async function rpc(fn,args){
   let r;
   try{
     const ac=typeof AbortController!=="undefined"?new AbortController():null; if(ac)setTimeout(()=>ac.abort(),25000); // never wait for ever
-    r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:"POST",cache:"no-store",signal:ac?ac.signal:undefined,
-      headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+    // A page can list backup routes for when supabase.co is blocked (the Family page does: the same data through crewdeck.app).
+    // The study sites list none and keep talking to Supabase directly. The route that worked last is tried first.
+    const urls=[`${SB_URL}/rest/v1/rpc/`].concat(window.SB_PROXY||[]); let i0=0; try{i0=Math.min(+localStorage.getItem("sb-route")||0,urls.length-1);}catch(e){}
+    for(let n=0;n<urls.length&&!r;n++){const i=(i0+n)%urls.length;
+      try{r=await fetch(urls[i]+fn,{method:"POST",cache:"no-store",signal:ac?ac.signal:undefined,
+        headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+        if(i>0&&(r.status===404||r.status===403)){r=null;continue;} // that backup route is not open
+        if(i!==i0)try{localStorage.setItem("sb-route",String(i));}catch(e){}}
+      catch(e){r=null; if(ac&&ac.signal.aborted)break;}}
+    if(!r)throw new Error("offline");
   }catch(e){const err=new Error("offline");err.offline=true;throw err;}
   const t=await r.text(); let j=null; try{j=t?JSON.parse(t):null;}catch(e){}
   if(!r.ok){const err=new Error((j&&j.message)||("http_"+r.status));err.status=r.status;throw err;}

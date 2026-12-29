@@ -582,6 +582,8 @@ function viewToday(){
     ${typeof mustBanner==="function"?mustBanner():""}
     ${typeof bonusBanner==="function"?bonusBanner():""}
     ${typeof mustActive==="function"&&mustActive()?"":planCard()}
+    ${optOpen()}
+    ${typeof mustExtras==="function"?mustExtras():""}
     <div class="eng-tiles">
       <button class="card eng-tile" data-eng="phonics"><span class="eng-ico">ai ay<br>a-e</span><span><b>Phonics</b><span class="muted small">Sounds and spelling patterns</span></span></button>
       <button class="card eng-tile" data-eng="diary"><span class="eng-ico">${ic("pencil")}</span><span><b>My diary</b><span class="muted small">Write about your day</span></span></button>
@@ -596,8 +598,15 @@ function viewToday(){
       <span class="pill-count">${p.fresh.length+p.review.length}</span><span class="chev">${ic("chevron")}</span></button>`).join("")}</div></div>`:""}
     ${mathsCard()}
     ${readingCard()}
-  </div>`;
+  ${optClose()}</div>`;
 }
+/* Everything that is not today's must-do sits in one Optional section under the must-do card: folded while there are
+   must-do tasks left (one tap opens it), open once they are all done or when no must-do is set. */
+let optUserOpen=null;
+function optOpen(){const m=typeof mustAllDone==="function"?mustAllDone():true, open=optUserOpen!=null?optUserOpen:m;
+  return `<details class="opt-sec" id="optSec" ${open?"open":""}><summary><span class="opt-tag">Optional · 选做</span><span>More to explore${m?"":" after your must-do"}</span><span class="muted">word lists, phonics, diary, maths practice, reading · 单词表、拼读、日记、数学、阅读</span></summary><div class="stack">`;}
+function optClose(){return `</div></details>`;}
+document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="optSec")optUserOpen=e.target.open;},true);
 
 const SUBSETS={all:["All words",ws=>ws],new:["Not learned yet",ws=>ws.filter(w=>w.stage===0)],unseen:["Not practised yet",ws=>ws.filter(w=>!(w.seen>0))],hard:["Tricky",ws=>ws.filter(w=>(w.lapses||0)>0)]};
 function practiceWords(){const d=curDate();if(!d||!listOpen(B().lists[d]))return [];return (SUBSETS[practiceSet]||SUBSETS.all)[1](wordsIn(B(),d));}

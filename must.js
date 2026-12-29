@@ -146,7 +146,28 @@ const mustProgress=(t=today())=>{const s=mustScore(t);return s?s.c:null;};
 
 /* ---------- how each block is going (only reads saved data, so the parent page can use it too) ---------- */
 const mLog=k=>((B().maths||{}).log||{})[k]||null;
+/* ---- Mastery, not amount ----
+   A question task is finished when the child has shown she understands it, not only when every question is done:
+   after at least MUST_MASTER[k] answers with 90% or more right, the rest of the set is not needed (early mastery). Below 90%
+   she keeps going, so practice goes where it is needed. Finishing the whole set also counts, as before.
+   Reading is finished by reading a text and answering its questions (or 10 minutes), not by the clock alone. With
+   Science reading also on the list, the first science article counts there and the next text counts for Reading.
+   The screen-time system reads these same results (mustScore → book.prog), so the page and the controller agree. */
+const MUST_MASTER={maths:10,paper:8,test:8,sci7:8,formula:6,round:6,fracs:6,calc:6,facts:30,add20:20,units:6};
 function mustStatus(k,t=today()){
+  const s=mustStatus0(k,t); if(!s)return s;
+  const need=MUST_MASTER[k];
+  if(need&&!s.done){const n=s.acc?+s.acc.n||0:0,r=s.acc?+s.acc.r||0:0;
+    if(n>=need&&r/n>=0.9)return Object.assign({},s,{done:true,p:1,mastered:true,sub:`${s.sub} · mastered ✓ 掌握了`});
+    return Object.assign({},s,{hint:`Answer ${need} or more with 90% right and you can stop early · 答${need}题以上、对90%就可以提前完成`});}
+  if(k==="read"&&!s.done){const b=B(); if(b&&b.reading){
+    const fin=Object.values(b.reading.done||{}).filter(x=>x&&x.date===t), sci=mustCfg().items.includes("science")?1:0,
+      story=fin.filter(x=>x.kind!=="Science"), scis=fin.filter(x=>x.kind==="Science"); // a science article counts for Science reading first
+    if(story.length||scis.length>sci){const f=story[story.length-1]||scis[scis.length-1];return Object.assign({},s,{done:true,p:1,sub:`Read “${f.title||"a text"}” and answered its questions · ${f.score}/${f.n}`});}
+    return Object.assign({},s,{hint:"Read one text and answer its questions · 读一篇，答完题就完成"});}}
+  return s;
+}
+function mustStatus0(k,t=today()){
   const b=B(), acc=(r,n)=>n?{r,n}:null;
   if(k==="words"){
     const d=(b.eng||{}).daily&&b.eng.daily[t];
@@ -243,6 +264,7 @@ function mustHide(){const e=document.getElementById("must");if(e)e.hidden=true;}
 function mustGate(force){
   const el=document.getElementById("must"); if(!el)return;
   if(!Store.book||!mustActive()||window.__busy){el.hidden=true;return;}
+  if(!force&&!mustCfg().lock&&typeof tab!=="undefined"&&tab==="today"){el.hidden=true;return;} // the list is on the page itself
   const m=mustCfg(), t=today(), st=m.items.map(k=>({k,...mustStatus(k,t)})), done=st.filter(x=>x.done).length, all=done===st.length;
   let later=false,cele=false; try{later=sessionStorage.getItem("must-later")===t;cele=localStorage.getItem("must-cele")===t;}catch(e){}
   if(all&&cele&&!force){el.hidden=true;return;}
@@ -311,7 +333,7 @@ function mustPmBanner(){
   const st=MUST_PM.map(k=>({k,...mustStatus(k)})), done=st.filter(x=>x.done).length, all=done===st.length, nextK=(st.find(x=>!x.done)||{}).k;
   const d=((B().eng||{}).daily||{})[today()]||{};
   return `<section class="card must-today pm ${all?"all":""}">
-    <div class="mt-head"><div class="mt-title"><span class="mt-star">${ic("star")}</span><div><h2>下午必做 · This afternoon</h2>
+    <div class="mt-head"><div class="mt-title"><span class="mt-star">${ic("star")}</span><div><h2>下午选做 · Afternoon extras (optional)</h2>
       <div class="muted">${all?"All done. Brilliant afternoon! 下午的也完成了，太棒了！":`${st.length-done} left · about ${st.filter(x=>!x.done).reduce((s,x)=>s+MUST_ALL[x.k].min,0)} minutes · 还剩 ${st.length-done} 项`}</div></div></div>
       <div class="ring lg" style="--p:${done/st.length*100}"><span>${done}/${st.length}</span></div></div>
     <div class="mt-list">${st.map((x,i)=>`<button class="mt-row ${x.done?"done":""} ${x.k===nextK?"next":""}" data-mustgo="${x.k}">
@@ -322,21 +344,41 @@ function mustPmBanner(){
   </section>`;
 }
 function mustBanner(){
-  if(!Store.book||!mustActive())return testBanner()+mustPmBanner();
-  return testBanner()+mustBanner0()+mustPmBanner();
+  if(!Store.book||!mustActive())return "";
+  return mustBanner0();
 }
+/* Optional things that used to sit in the must-do area: the spelling-test card and the weekend afternoon extras
+   (never counted by the screen-time system, so they are not called must-do any more). Shown in the Optional section. */
+function mustExtras(){return Store.book?testBanner()+mustPmBanner():"";}
+function mustAllDone(){if(!Store.book||!mustActive())return true;const sc=mustScore();return !!sc&&(sc.none||sc.blocks.filter(x=>!x.skip&&!x.opt).every(x=>x.done));}
+/* Today's must-do: one card, built from mustScore(), the same numbers the screen-time system gets (book.prog). Every
+   required task is a row with one button. To do and started ones come first, finished ones go to the bottom with a tick.
+   Blocks with nothing to do today (no mistakes to fix, no test coming) are listed as not needed and are not counted. */
 function mustBanner0(){
-  const m=mustCfg(), st=m.items.map(k=>({k,...mustStatus(k)})), done=st.filter(x=>x.done).length, all=done===st.length;
-  const left=st.filter(x=>!x.done).reduce((s,x)=>s+MUST_ALL[x.k].min,0), nextK=(st.find(x=>!x.done)||{}).k;
-  return `<section class="card must-today ${all?"all":""}">
-    <div class="mt-head"><div class="mt-title"><span class="mt-star">${ic("star")}</span><div><h2>今日必做 · Today’s must-do</h2>
-      <div class="muted">${all?"All done today. Well done! 今天全部完成，太棒了！":`${st.length-done} left · about ${left} minutes · 还剩 ${st.length-done} 项`}</div></div></div>
-      <div class="ring lg" style="--p:${st.length?done/st.length*100:0}"><span>${done}/${st.length}</span></div></div>
-    ${all&&typeof bonusDone==="function"?bonusDone():""}
-    <div class="mt-list">${st.map((x,i)=>`<button class="mt-row ${x.done?"done":""} ${x.k===nextK?"next":""}" data-mustgo="${x.k}">
+  const sc=mustScore()||{blocks:[]}, rows=[], skip=[];
+  for(const x of sc.blocks){if(x.opt)continue; if(x.skip){skip.push(x);continue;} let st={}; try{st=mustStatus(x.k);}catch(e){}
+    rows.push(Object.assign({},st,{k:x.k,done:!!x.done,p:x.p}));}
+  const done=rows.filter(x=>x.done).length, all=rows.length>0&&done===rows.length, todo=rows.filter(x=>!x.done), next=todo.find(x=>x.p>0)||todo[0];
+  const L=typeof learnNow==="function"?(()=>{try{return learnNow();}catch(e){return null;}})():null;
+  const order=[...todo,...rows.filter(x=>x.done)];
+  const row=(x,i)=>{const state=x.done?"done":x.p>0?"doing":"todo";
+    return `<button class="mt-row ${state} ${next&&x.k===next.k?"next":""}" data-mustgo="${x.k}">
       <span class="mt-n">${x.done?ic("check"):i+1}</span><span class="must-ic">${ic(MUST_ALL[x.k].icon)}</span>
-      <span class="mt-txt"><b>${esc(mustTitle(x.k))} <span class="tz">${mustTz(x.k)}</span></b><span class="muted small">${esc(x.sub)}</span><span class="must-bar"><i style="width:${Math.round(x.p*100)}%"></i></span></span>
-      <span class="mt-go">${x.done?"Done ✓":x.k===nextK?"Start 开始":"Go"}</span></button>`).join("")}</div>
+      <span class="mt-txt"><b>${esc(mustTitle(x.k))} <span class="tz">${mustTz(x.k)}</span></b>
+        <span class="mt-state ${state}">${x.done?(x.mastered?"Mastered ✓ 掌握了":"Done ✓ 完成"):x.p>0?"Started · 进行中":"To do · 还没做"}</span>
+        <span class="muted small">${esc(x.sub||"")}</span>${!x.done&&x.hint?`<span class="mt-hint">${esc(x.hint)}</span>`:""}
+        <span class="must-bar"><i style="width:${Math.round((x.p||0)*100)}%"></i></span></span>
+      <span class="mt-go">${x.done?"Practise":x.p>0?"Continue 继续":"Start 开始"}</span></button>`;};
+  return `<section class="card must-today ${all?"all":""}" id="mustToday">
+    <div class="mt-head"><div class="mt-title"><span class="mt-star">${ic("star")}</span><div><h2>今日必做 · Today’s must-do</h2>
+      <div class="muted">${all?"All done today. Well done! 今天全部完成，太棒了！":`${rows.length-done} to do · ${done} done · 还剩 ${rows.length-done} 项`}</div></div></div>
+      <div class="ring lg" style="--p:${rows.length?done/rows.length*100:0}"><span>${done}/${rows.length}</span></div></div>
+    <div class="mt-rule">Understanding counts, not time: answer well and a task finishes sooner. 重在学会：答对得多，就能提前完成。</div>
+    ${L&&L.full?`<div class="mt-tv">📺 Screen time today: <b>${L.cap} of ${L.full} min</b>${L.share>=100?" · all earned!":" · finish your must-do with 80% right to earn more"} · 今天上网 ${L.cap}/${L.full} 分钟</div>`:""}
+    ${next?`<button class="btn primary big mt-next" data-mustgo="${next.k}">Next: ${esc(mustTitle(next.k))} · 下一项</button>`:""}
+    ${all&&typeof bonusDone==="function"?bonusDone():""}
+    <div class="mt-list">${order.map(row).join("")}</div>
+    ${skip.length?`<div class="muted small mt-skip">Not needed today 今天不用做: ${skip.map(x=>`${esc(mustTitle(x.k))} (${x.skip==="nomistakes"?"no mistakes to fix 没有错题":"no test coming 近期没有听写"})`).join(" · ")}</div>`:""}
   </section>`;
 }
 

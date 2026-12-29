@@ -59,25 +59,78 @@ const mustCfg0=()=>{const m=(B().prefs||{}).must;
 const mustNoLimit=(t=today())=>{try{const b=JSON.parse(localStorage.getItem("ws_bonus")||"null");return !!(b&&b.d===t&&b.nolimit);}catch(e){return false;}};
 const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m.mode==="every"||m.date===t)&&!mustNoLimit(t);};
 
+/* ---------- Fix today's mistakes (second chance) ----------
+   Every wrong answer in today's must-do maths (daily 20, daily test, test paper, formula quiz) and shapes formulas is
+   remembered: book.maths.q[id].wd = the day, .wt = when, .wb = which must-do; shapes: book.maths.log["fl:<day>"].wr[formula].
+   The child can review them and try them again. A correction counts (.cx / log.cx) when the answer is right without Help
+   at least FIX_GAP (10 minutes) after the mistake: remembering it later is real learning, not copying the answer just shown
+   (spaced retrieval practice). Each counted correction adds FIX_W (0.8) of a right answer to today's must-do accuracy
+   for screen time (a2), so fixing every mistake always reaches 80%. Bonus minutes still use first-try accuracy (a). */
+const FIX_GAP=10*60e3, FIX_W=0.8;
+function fixBlockOf(q){if(typeof MS==="undefined"||!MS||MS.tfix)return "";const t=today();
+  if(MS.kind==="day"&&MS.date===t)return "maths";
+  if(MS.kind==="test"&&MS.key==="test-"+t)return "test";
+  if(MS.ppDay&&MS.ppDay==="pp-"+t)return "paper";
+  if(q&&q.gen&&String(q.gen).startsWith("fm-"))return "formula";
+  return "";}
+const fixKeyOf=q=>q&&q.gen?"w:"+String(q.id).replace(/^g[a-z]*:/,""):q&&q.id;
+function fixTag(q,key,ok,hp,s0){ // called by record() in maths.js after every answer
+  const M=MB(),t=today(),now=Date.now(),tk=fixKeyOf(q)||key,o=M.q[tk]; if(!o||/^(p:|f:)/.test(tk))return;
+  if(!q.gen&&s0&&s0.wd)for(const f of ["wd","wt","wb","cx"])if(s0[f]!=null&&o[f]==null)o[f]=s0[f]; // record() rebuilt the object
+  if(typeof MS!=="undefined"&&MS&&MS.tfix){if(o.wd!==t||o.cx)return;
+    if(ok&&!hp&&now-(o.wt||0)>=FIX_GAP){o.cx=now;MS.fixed=(MS.fixed||0)+1;} else if(!ok)o.wt=now; return;}
+  if(ok)return; const b=fixBlockOf(q); if(!b)return;
+  if(o.wd!==t){o.wd=t;o.wb=b;delete o.cx;} if(!o.cx)o.wt=now;
+}
+/* mistakes made today before this feature existed: found in today's daily 20, test and paper, and in the shapes history */
+function fixBackfill(t=today()){
+  const M=MB(); if(!M||!M.q)return;
+  const tag=(d,b)=>{if(!d||!d.ans)return;for(const [id,a] of Object.entries(d.ans)){if(!a||a.ok)continue;const q=typeof MQ!=="undefined"?MQ[id]:null;
+    const tk=q&&q.gen?fixKeyOf(q):id,o=M.q[tk]; if(!o||o.wd===t||/^(p:|f:)/.test(tk))continue; o.wd=t;o.wb=b;o.wt=0;delete o.cx;}};
+  try{if(typeof dayOf==="function"){tag(M.days&&M.days[t]?dayOf(t):null,"maths");tag(M.days&&M.days["test-"+t]?dayOf("test-"+t):null,"test");tag(M.days&&M.days["pp-"+t]?dayOf("pp-"+t):null,"paper");}}catch(e){}
+  try{const L=M.log["fl:"+t]; if(L&&L.items&&typeof flWhat==="function"&&typeof flF==="function"){const H=(M.hist||{})[t]||[];
+    for(const it of L.items){const k=it.k; if((L.wr||{})[k]!=null)continue; const w=flWhat(flF(k));
+      if(H.some(h=>h&&!h.ok&&h.t==="Formulas"&&!h.s&&String(h.q||"").endsWith(w)))L.wr={...(L.wr||{}),[k]:0};}}}catch(e){}
+}
+/* today's mistakes by must-do: m = mistakes, x = corrected (counted), ready = ids/keys that can be tried again now, wait = ms until the next one is ready */
+function fixToday(t=today()){
+  const M=MB(), out={}, now=Date.now(); if(!M||!M.q)return out; fixBackfill(t);
+  const add=(b,id,wt,cx)=>{const o=out[b]=out[b]||{m:0,x:0,ready:[],wait:0};o.m++;if(cx){o.x++;return;}const w=(wt||0)+FIX_GAP-now;if(w<=0)o.ready.push(id);else o.wait=o.wait?Math.min(o.wait,w):w;};
+  if(typeof registerMistakes==="function")try{registerMistakes();}catch(e){}
+  for(const [id,s] of Object.entries(M.q))if(s&&s.wd===t&&s.wb&&(typeof MQ==="undefined"||MQ[id]))add(s.wb,id,s.wt,s.cx);
+  const L=M.log["fl:"+t]; if(L&&L.wr)for(const k of Object.keys(L.wr))add("shapes",k,L.wr[k],(L.cx||{})[k]);
+  return out;
+}
+function fixOpen(b){
+  const f=fixToday()[b]; if(!f||!f.ready.length){toast(f&&f.wait?`Try again in ${Math.ceil(f.wait/60e3)} min, so it comes from memory. ${Math.ceil(f.wait/60e3)} 分钟后再试。`:"Nothing to fix here.");return;}
+  if(b==="shapes")return openFormulasFix(f.ready);
+  openMaths({kind:"topic",topic:"今天的错题 · Fix today’s mistakes",ids:f.ready.slice(0,15),tfix:true,fixed:0});
+}
+document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-fixb]");if(!x)return;e.preventDefault();fixOpen(x.dataset.fixb);});
+
 /* Today's must-do score for screen time and bonus minutes (home screen-time system, crewdeck.app, which checks it):
-   c = completion 0-100: the average progress of every must-do block (skipped or unanswered = 0, half done = half).
-       Only "fix my mistakes" with no mistakes and "spelling test words" with no test coming are left out (nothing set).
-   a = accuracy 0-100: right ÷ answered over today's must-do blocks only (optional work does not count); null = no answers.
-   blocks = each block {k, p, done, r, n} (or {k, skip}), so the cloud and the parent can check every number.
-   none = 1 when no must-do is set for today (then there is no extra time or bonus). Saved in book.prog on every save. */
+   c  = completion 0-100: the average progress of every must-do block (skipped or unanswered = 0, half done = half).
+        Only "fix my mistakes" with no mistakes and "spelling test words" with no test coming are left out (nothing set).
+   a  = first-try accuracy 0-100: right ÷ answered over today's must-do blocks only (optional work does not count); null = no answers.
+   a2 = accuracy after corrections: (right + 0.8 × corrected mistakes) ÷ answered. Screen time uses a2, bonus uses a.
+   blocks = each block {k, p, done, r, n, x} (or {k, skip}), so the cloud and the parent can check every number.
+   none = 1 when no must-do is set for today. Saved in book.prog on every save. */
 const mustNothing=(k,t,s)=>(k==="fix"&&s.done&&!((mLog("fx:"+t)||{}).n))||(k==="ftest"&&!nextTestList(t));
+const FIX_BLOCKS=["maths","test","paper","formula","shapes"];
 function mustScore(t=today()){
   const b=B(); if(!b)return null;
-  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:0,a:null,r:0,n:0,k:0,done:0,none:1,blocks:[]};
-  const blocks=[]; let sp=0,k=0,r=0,n=0,dn=0;
+  const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:0,a:null,a2:null,r:0,n:0,x:0,k:0,done:0,none:1,blocks:[]};
+  let fx={}; try{fx=fixToday(t);}catch(e){}
+  const blocks=[]; let sp=0,k=0,r=0,n=0,dn=0,X=0,rr=0;
   for(const key of m.items){
     let s; try{s=mustStatus(key,t);}catch(e){s={done:false,p:0,acc:null};}
     if(mustNothing(key,t,s)){blocks.push({k:key,skip:key==="fix"?"nomistakes":"notest"});continue;}
     const p=s.done?1:Math.max(0,Math.min(1,+s.p||0)), bn=s.acc&&+s.acc.n>0?+s.acc.n:0, br=bn?Math.max(0,Math.min(+s.acc.r||0,bn)):0;
-    k++; sp+=p; r+=br; n+=bn; if(s.done)dn++;
-    blocks.push({k:key,p:Math.round(p*1000)/1000,done:s.done?1:0,r:br,n:bn});
+    const x=bn&&FIX_BLOCKS.includes(key)&&fx[key]?Math.min(fx[key].x,bn-br):0;
+    k++; sp+=p; r+=br; n+=bn; X+=x; rr+=br+FIX_W*x; if(s.done)dn++;
+    blocks.push({k:key,p:Math.round(p*1000)/1000,done:s.done?1:0,r:br,n:bn,...(x?{x}:{})});
   }
-  return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,r,n,k,done:dn,none:0,blocks};
+  return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,a2:n?Math.round(rr/n*100):null,r,n,x:X,k,done:dn,none:0,blocks};
 }
 const mustProgress=(t=today())=>{const s=mustScore(t);return s?s.c:null;};
 

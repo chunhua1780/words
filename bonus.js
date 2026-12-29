@@ -31,20 +31,47 @@ async function bonusPing(act,force){
    - Then today's time = 60% + 40% × P of the full time, and bonus = 5 + 25 × P minutes (30 at 100% and 100%).
    Done and right are worked out on this page (mustScore in must.js) so the card moves straight away;
    the cloud checks the same numbers when it reads the account, and only its numbers unlock time. */
-function learnCalc(R,c,a,none){
-  const e={met:false,score:null,P:0,share:R.base,bonus:0};
+/* time uses the accuracy after corrections (a2), bonus uses first-try accuracy (a) */
+function learnCalc(R,c,a,none,a2){
+  const e={met:false,score:null,P:0,share:R.base,bonus:0,aT:a2!=null?a2:a};
   if(none){e.share=100;return e;} // a normal day with no must-do set: all the normal time, no bonus
-  if(a==null)return e; e.score=Math.min(c,a); if(c<R.thrC||a<R.thrA)return e;
-  const T=Math.max(R.thrC,R.thrA); e.met=true; e.P=Math.round(Math.max(0,Math.min(1,(e.score-T)/Math.max(1,100-T)))*1000)/1000;
-  e.share=Math.round((R.restore+(100-R.restore)*e.P)*10)/10; e.bonus=Math.min(R.bonusMax,Math.round(R.bonusMin+(R.bonusMax-R.bonusMin)*e.P)); return e;
+  const T=Math.max(R.thrC,R.thrA), Pof=sc=>Math.round(Math.max(0,Math.min(1,(sc-T)/Math.max(1,100-T)))*1000)/1000;
+  if(e.aT!=null&&c>=R.thrC&&e.aT>=R.thrA){e.met=true;e.score=Math.min(c,e.aT);e.P=Pof(e.score);e.share=Math.round((R.restore+(100-R.restore)*e.P)*10)/10;}
+  else if(e.aT!=null)e.score=Math.min(c,e.aT);
+  if(a!=null&&c>=R.thrC&&a>=R.thrA)e.bonus=Math.min(R.bonusMax,Math.round(R.bonusMin+(R.bonusMax-R.bonusMin)*Pof(Math.min(c,a))));
+  return e;
 }
 function learnNow(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user||b.d!==today())return null;
   const L=b.learn; if(!L||!L.on||!L.rule||L.free||L.full==null)return null;
   let s=null; if(typeof mustScore==="function"){try{s=mustScore();}catch(e){}}
-  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none);
-  return {R,c,a,none,e,k:s?s.k:L.k,done:s?s.done:L.done,share:+L.share,bonus:+L.bonus||0,full:L.full,cap:Math.round(L.full*(+L.share)/100),
+  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, a2=s?s.a2:(L.a2!=null?L.a2:L.a), none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none,a2);
+  return {R,c,a,a2,x:s?s.x:(+L.x||0),n:s?s.n:L.n,r:s?s.r:L.r,none,e,k:s?s.k:L.k,done:s?s.done:L.done,share:+L.share,bonus:+L.bonus||0,full:L.full,cap:Math.round(L.full*(+L.share)/100),
     calcCap:Math.round(L.full*e.share/100)};
+}
+/* 改正今天的错题 · Fix today's mistakes: review every wrong answer of today's must-do, try them again, win back screen time */
+const FIX_NAME={maths:"Daily maths 每日数学",test:"Daily test 每日测验",paper:"Test paper 试卷题",formula:"Formula quiz 公式题",shapes:"Shapes formulas 公式四步"};
+function fixHtml(){
+  if(typeof fixToday!=="function"||typeof Store==="undefined"||!Store.book)return "";
+  let F={},S=null; try{F=fixToday();S=mustScore();}catch(e){return "";}
+  if(!S||S.none)return "";
+  const items=(S.blocks||[]).filter(b=>!b.skip&&F[b.k]&&F[b.k].m), H0=(MB().hist||{})[today()]||[], last={};
+  H0.forEach(h=>{if(h&&h.q)last[h.q]=h;}); // each question once: its latest answer
+  const H=H0.filter(h=>h&&!h.ok&&h.q).filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i).map(h=>({...h,fixed:last[h.q].ok}));
+  if(!items.length&&!H.length)return "";
+  const L=typeof learnNow==="function"?learnNow():null, R=L&&L.R, left=items.reduce((t,b)=>t+F[b.k].m-F[b.k].x,0);
+  let goal=""; if(R&&S.n&&S.a2!=null&&S.a2<R.thrA){const need=Math.max(0,Math.ceil((R.thrA/100*S.n-(S.r+FIX_W*S.x))/FIX_W-1e-9));
+    goal=need<=left?`<div class="bn-on" style="color:#1d63c9">Fix ${need} more and your accuracy reaches ${R.thrA}%. 再改对 ${need} 题，正确率就到 ${R.thrA}%。</div>`:"";}
+  const row=b=>{const f=F[b.k],todo=f.m-f.x;return `<div class="fx-row"><div><b>${FIX_NAME[b.k]||b.k}</b><div class="muted small">${f.m} mistake${f.m>1?"s":""} · ${f.x} fixed 已改对</div></div>
+    ${todo?(f.ready.length?`<button class="btn primary" data-fixb="${b.k}">Try ${f.ready.length} again 再试</button>`:`<span class="muted small">Ready in ${Math.ceil(f.wait/60e3)} min · ${Math.ceil(f.wait/60e3)} 分钟后再试</span>`):`<span class="fx-ok">✓ All fixed</span>`}</div>`;};
+  return `<section class="card fix-card">
+    <div class="bn-head"><span class="bn-star">🔁</span><div class="bn-txt"><h2>Fix today’s mistakes 改正今天的错题</h2>
+      <div class="muted">Mistakes are how your brain learns. Look at the right answer and the working, then try again after 10 minutes, from memory. Every one you put right wins back screen time. 错题是学习的好机会：先看懂正确答案和步骤，10 分钟后凭记忆再做一次。每改对一题，都能挣回上网时间。</div></div></div>
+    ${goal}${items.map(row).join("")}
+    ${H.length?`<details class="fx-list"><summary>See today’s ${H.length} wrong question${H.length>1?"s":""}. 看看今天做错的题</summary>${H.slice(-40).reverse().map(h=>`<div class="fx-q"><div>${esc(String(h.q||""))}</div>
+      <div class="small">${h.fixed?`<span class="fx-ok">✓ Put right 已改对</span> · `:""}<span class="fx-bad">Your answer 你的答案: ${esc(String(h.v||"–"))}</span> · <span class="fx-good">Right answer 正确答案: ${esc(String(h.a||""))}</span></div>${h.w?`<div class="muted small">${esc(String(h.w))}</div>`:""}</div>`).join("")}</details>`:""}
+    <div class="muted small">A fix counts when it is right without Help, at least 10 minutes after the mistake. Each one counts 0.8 of a right answer for screen time. Bonus minutes still come from first-try answers. 改对的题（不用提示、隔 10 分钟以上）按 0.8 题算进上网时间的正确率；奖励时间还是看第一次做对的。</div>
+  </section>`;
 }
 function learnHtml(){
   const b=BONUS; if(b&&b.nolimit&&b.d===today()&&typeof Store!=="undefined"&&b.u===Store.user)return `<section class="card learn-card all">
@@ -52,19 +79,19 @@ function learnHtml(){
       <div class="muted">No time limit and no must-do today. Enjoy! Normal rules come back tomorrow. 今天不限时，也没有必做，玩得开心！明天恢复平常的规则。</div></div></div>
   </section>`;
   const L=learnNow(); if(!L)return "";
-  const R=L.R, e=L.e, all=L.share>=100, aTxt=L.a==null?"–":L.a+"%";
+  const R=L.R, e=L.e, all=L.share>=100, aTxt=L.a==null?"–":L.x?`${L.a2}%`:L.a+"%";
   if(L.none)return `<section class="card learn-card all"><div class="bn-head"><span class="bn-star">📗</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
       <div class="bn-big"><b>${L.full}</b> of ${L.full} min</div><div class="muted">No must-do today, so you have all your normal time (no bonus today). 今天没有必做：全部正常时间（今天没有奖励）。</div></div></div></section>`;
-  const need=[L.c<R.thrC?`finish ${R.thrC}% of the must-do (now ${L.c}%)`:"",L.a==null||L.a<R.thrA?`get ${R.thrA}% right (now ${L.a==null?"no answers yet":L.a+"%"})`:""].filter(Boolean);
-  const needZh=[L.c<R.thrC?`必做完成到 ${R.thrC}%（现在 ${L.c}%）`:"",L.a==null||L.a<R.thrA?`正确率到 ${R.thrA}%（现在 ${L.a==null?"还没答题":L.a+"%"}）`:""].filter(Boolean);
+  const aT=L.e.aT, need=[L.c<R.thrC?`finish ${R.thrC}% of the must-do (now ${L.c}%)`:"",aT==null||aT<R.thrA?`get ${R.thrA}% right (now ${aT==null?"no answers yet":aT+"%"}; fixing mistakes helps)`:""].filter(Boolean);
+  const needZh=[L.c<R.thrC?`必做完成到 ${R.thrC}%（现在 ${L.c}%）`:"",aT==null||aT<R.thrA?`正确率到 ${R.thrA}%（现在 ${aT==null?"还没答题":aT+"%"}，改错题能提高）`:""].filter(Boolean);
   const wait=e.share>L.share?`<div class="muted small">Checking your work… the new time shows within a few minutes. 正在核对，几分钟内更新。</div>`:"";
   return `<section class="card learn-card ${all?"all":""}">
     <div class="bn-head"><span class="bn-star">${all?"🎉":"📘"}</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
       <div class="bn-big"><b>${L.cap}</b> of ${L.full} min</div></div></div>
     <div class="ln-row"><span>Done 完成</span><div class="ln-bar"><i style="width:${Math.min(100,L.c)}%"></i><em style="left:${R.thrC}%"></em></div><b>${L.c}%</b></div>
-    <div class="ln-row"><span>Right 正确</span><div class="ln-bar"><i style="width:${L.a==null?0:Math.min(100,L.a)}%"></i><em style="left:${R.thrA}%"></em></div><b>${aTxt}</b></div>
-    <div class="muted small">${L.done} of ${L.k} must-do finished · 必做完成 ${L.done}/${L.k} 项</div>
-    ${e.met?`<div class="bn-on" style="color:#22a06b">Reward score ${e.score}% → ${e.share}% of your time (${L.calcCap} min) and ${e.bonus} bonus min. 奖励分 ${e.score}% → ${e.share}% 时间（${L.calcCap} 分钟）+ 奖励 ${e.bonus} 分钟。</div>`
+    <div class="ln-row"><span>Right 正确</span><div class="ln-bar"><i style="width:${L.a==null?0:Math.min(100,L.x?L.a2:L.a)}%"></i><em style="left:${R.thrA}%"></em></div><b>${aTxt}</b></div>
+    <div class="muted small">${L.done} of ${L.k} must-do finished${L.x?` · ${L.a}% right first time, ${L.a2}% after fixing ${L.x} mistake${L.x>1?"s":""}`:""}. 必做完成 ${L.done}/${L.k} 项${L.x?`，第一次 ${L.a}%，改错后 ${L.a2}%`:""}。</div>
+    ${e.met?`<div class="bn-on" style="color:#22a06b">Reward score ${e.score}% → ${e.share}% of your time (${L.calcCap} min)${e.bonus?` and ${e.bonus} bonus min`:""}. 奖励分 ${e.score}% → ${e.share}% 时间（${L.calcCap} 分钟）${e.bonus?`+ 奖励 ${e.bonus} 分钟`:""}。</div>`
       :`<div class="bn-on" style="color:#b25e09">Half time only. To unlock more: ${need.join(" and ")}. 现在只有一半时间。要解锁：${needZh.join("，")}。</div>`}
     ${wait}
     <div class="muted small">Half the time to start. At ${R.thrC}% done and ${R.thrA}% right you get ${R.restore}% of your time and ${R.bonusMin} bonus min; the better the lower of the two, the more — 100% and 100% gives all ${L.full} min and ${R.bonusMax} bonus min.
@@ -74,7 +101,7 @@ function learnHtml(){
 function bonusBanner(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user)return `<div id="bonusCard"></div>`;
   const t=b.today||{}, acc=t.acc!=null?` · ${t.acc}% right`:"";
-  return `<div id="bonusCard">${learnHtml()}<section class="card bonus-card ${b.on?"on":""}">
+  return `<div id="bonusCard">${learnHtml()}${fixHtml()}<section class="card bonus-card ${b.on?"on":""}">
     <div class="bn-head"><span class="bn-star">⭐</span><div class="bn-txt"><h2>Bonus time 奖励时间</h2>
       <div class="bn-big"><b>${b.bal}</b> min</div></div>
       ${b.on?`<button class="btn" data-bonus="off">Stop for now 先停下</button>`:b.bal>0?`<button class="btn primary" data-bonus="on">Use my bonus 用奖励时间</button>`:""}</div>
@@ -110,8 +137,10 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
 .learn-card{border:2px solid #6aa7f5;background:linear-gradient(135deg,#eef5ff,#fff);margin-bottom:14px}.learn-card.all{border-color:#22a06b;background:linear-gradient(135deg,#e9fbf1,#fff)}
 .ln-row{display:flex;align-items:center;gap:10px;margin:8px 0}.ln-row span{min-width:92px;font-size:14px}.ln-row>b{min-width:44px;text-align:right}
 .ln-bar{position:relative;flex:1;height:12px;border-radius:6px;background:rgba(127,127,127,.2);overflow:hidden}.ln-bar em{position:absolute;top:0;bottom:0;width:2px;background:currentColor;opacity:.5}.ln-bar i{position:absolute;left:0;top:0;bottom:0;background:#f0a04b;border-radius:6px}.learn-card.all .ln-bar i{background:#22a06b}
+.fix-card{border:2px solid #e8833a;background:linear-gradient(135deg,#fff4ea,#fff);margin-bottom:14px}.fx-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(127,127,127,.2)}.fx-ok{color:#22a06b;font-weight:700}
+.fx-list{margin:8px 0}.fx-q{padding:8px 0;border-top:1px solid rgba(127,127,127,.2)}.fx-bad{color:#c62828}.fx-good{color:#1e8a5a;font-weight:600}
 .bn-txt h2{margin:0}.bn-big{font-size:15px}.bn-big b{font-size:30px}.bn-on{margin:8px 0;font-weight:600;color:#137a4d}
-@media (prefers-color-scheme:dark){.bonus-card{background:none}.bonus-card.on{background:none}.learn-card,.learn-card.all{background:none}}`;document.head.appendChild(s);})();
+@media (prefers-color-scheme:dark){.fix-card{background:none}.bonus-card{background:none}.bonus-card.on{background:none}.learn-card,.learn-card.all{background:none}}`;document.head.appendChild(s);})();
 setInterval(()=>{if(document.visibilityState==="visible")bonusPing();},3*60e3);
 /* Studying on this page right now: tell the home router not to count this iPad's time
    and not to start the iPad break (only while the page is open and being used). */

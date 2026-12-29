@@ -86,11 +86,16 @@ function flShow(){
 /* the result of one step for one formula */
 function flResult(it,ok){
   const t=today(), st=flSt(it.k), L=MB().log["fl:"+t];
+  if(FL&&FL.fix){ // correcting today's mistakes (must.js): counts when right at least FIX_GAP after the mistake; the ladder is not touched
+    L.wr=L.wr||{};L.cx=L.cx||{};
+    if(ok&&!L.cx[it.k]&&Date.now()-(L.wr[it.k]||0)>=FIX_GAP){L.cx[it.k]=Date.now();FL.fixed=(FL.fixed||0)+1;} else if(!ok&&!L.cx[it.k])L.wr[it.k]=Date.now();
+    L.u=Date.now();Store.save();return;}
   if(!(it.k in FL.first)){FL.first[it.k]=ok;L.n=(L.n||0)+1;if(ok)L.r=(L.r||0)+1;
     const n=(st.n||0)+1,r=(st.r||0)+(ok?1:0);
     if(ok){ if(st.s>=5||it.step>=4){const box=Math.min(FL_GAP.length-1,st.s>=5?(st.box||0)+1:0);flSet(it.k,{s:5,box,due:addDays(t,FL_GAP[box]),n,r});}
             else flSet(it.k,{s:it.step+1,due:addDays(t,1),n,r}); }
     else{ flSet(it.k,{s:Math.max(1,Math.min(st.s||1,it.step)-(it.step>=3?1:0)),box:0,due:addDays(t,1),n,r,wr:(st.wr||0)+1});
+      L.wr={...(L.wr||{}),[it.k]:Date.now()}; // today's mistake: can be corrected later today (must.js)
       const H=MB().hist[t]=MB().hist[t]||[]; if(H.length<400)H.push({q:`Formula (${STEP_NAME[it.step][0]}): ${flWhat(flF(it.k))}`,a:flF(it.k).f,v:String(it.given||"").slice(0,40),ok:false,t:"Formulas",w:`${flF(it.k).f} (${flF(it.k).vars})`});}
   }
   L.u=Date.now();
@@ -126,7 +131,19 @@ function flCalcShow(){
     $("#flCalcNext").onclick=()=>{Q.i++;Q.cur=null;flCalcShow();};};
   $("#flCalcCheck").onclick=check; inp.onkeydown=e=>{if(e.key==="Enter")check();};
 }
+/* correct today's wrong formulas: build each one again from memory (at least FIX_GAP after the mistake) */
+function openFormulasFix(keys){
+  if(typeof FM_BY==="undefined"||!keys.length)return;
+  window.__busy=true; flEl().hidden=false; document.body.style.overflow="hidden";
+  FL={q:keys.filter(k=>FM_BY[k]).map(k=>({k,step:3,calcDone:true,cartDone:true})),i:0,total:keys.length,first:{},sub:0,fix:true,fixed:0};
+  if(!FL.q.length)return flEnd();
+  flShow();
+}
 function flEnd(){
+  if(FL&&FL.fix){$("#flProg").textContent="";const n=FL.fixed||0;
+    $("#flBody").innerHTML=`<div class="m-q m-results"><h2>${n?`${n} formula${n===1?"":"s"} put right!`:"Keep trying!"}</h2><p class="muted">${n?"Well done for going back to your mistakes. 改对了，真棒！":"Look at the formula again, and try once more in 10 minutes. 再看看公式，10 分钟后再试一次。"}</p>
+      <button class="btn primary big" id="flDone">Done</button></div>`;
+    $("#flDone").onclick=closeFormulas; if(n&&typeof beep==="function")beep(true,true); return;}
   const L=flLog(), n=(L.items||[]).length;
   $("#flProg").textContent="";
   $("#flBody").innerHTML=`<div class="m-q m-results"><div class="stars">${"★".repeat(L.n?Math.round(L.r/L.n*3):3)}${"☆".repeat(3-(L.n?Math.round(L.r/L.n*3):3))}</div>

@@ -201,6 +201,18 @@ async function loadAll(){
   try{await Promise.all(ACC.map(async(a,i)=>{if(!a.user||!a.pass){ERR[i]="Not set";return;}
     try{const r=await WS.login(String(a.user).trim().toLowerCase(),a.pass);BOOKS[i]=normBook(r&&r.data,a.user);delete ERR[i];}catch(e){ERR[i]=authMsg(e);}}));}catch(e){}
   loading=false; lastLoad=Date.now(); if(FTAB==="all")render();
+  pcRefreshLearning();
+}
+/* Ask the screen-time system to read each child's record again from the same account the report above was read from,
+   so the report and the screen-time numbers come from the same moment (it reads only; nothing is changed). At most
+   once a minute. Then the Screen time panel is refreshed. */
+let pcRefAt=0;
+async function pcRefreshLearning(){if(Date.now()-pcRefAt<60e3)return; pcRefAt=Date.now();
+  await Promise.all(ACC.filter(a=>a.user&&a.pass).map(async a=>{
+    for(let n=0;n<PC_HOSTS.length;n++){const h=PC_HOSTS[(PC_HI+n)%PC_HOSTS.length];
+      try{const r=await fetch(h+"/api/parental/bonus",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({user:String(a.user).trim().toLowerCase(),pass:a.pass})});
+        if(r.status!==404)break;}catch(e){}}}));
+  if(FTAB==="tv")pcLoad();
 }
 const pct=(r,n)=>n?Math.round(r/n*100)+"%":"–";
 const mins=s=>s<60?(s?"<1":"0"):String(Math.round(s/60));
@@ -267,7 +279,7 @@ function render(){
         <iframe id="famIf" src="${PARENT_REL[ACC[FTAB].kind]}?embed=1" title="${esc(ACC[FTAB].name)} parent page" scrolling="no" style="width:100%;height:2400px;border:0;display:block"></iframe></div>`}`;
   document.querySelectorAll("[data-kid]").forEach(b=>b.onclick=()=>openKid(+b.dataset.kid,b.dataset.goto));
   document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{FTAB="all";tabSave("all");render();});
-  document.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{FTAB="tv";tabSave("tv");render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{FTAB="tv";tabSave("tv");render();window.scrollTo(0,0);pcRefreshLearning();});
   {const ks=document.getElementById("pcKeySave"),kc=document.getElementById("pcKeyChg"),pf=document.getElementById("pcIf");
    if(ks)ks.onclick=()=>{const v=document.getElementById("pcKeyIn").value.trim();if(!v)return;try{localStorage.setItem("fam-pckey",v);}catch(e){}render();};
    if(kc)kc.onclick=e=>{e.preventDefault();try{localStorage.removeItem("fam-pckey");}catch(e2){}render();};

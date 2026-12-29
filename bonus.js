@@ -142,6 +142,11 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
 .bn-txt h2{margin:0}.bn-big{font-size:15px}.bn-big b{font-size:30px}.bn-on{margin:8px 0;font-weight:600;color:#137a4d}
 @media (prefers-color-scheme:dark){.fix-card{background:none}.bonus-card{background:none}.bonus-card.on{background:none}.learn-card,.learn-card.all{background:none}}`;document.head.appendChild(s);})();
 setInterval(()=>{if(document.visibilityState==="visible")bonusPing();},3*60e3);
+/* Right after the record reaches the account, ask the screen-time system to read it again (a few seconds' wait so
+   several quick answers make one request). Before, it was read only every 3 minutes while the page was open, so the
+   last answers before she put the iPad down could be missing from the screen-time numbers. */
+let bonusSaveT=0;
+function bonusAfterSave(){clearTimeout(bonusSaveT);bonusSaveT=setTimeout(()=>{bonusLast=0;bonusPing();},4000);}
 /* Studying on this page right now: tell the home router not to count this iPad's time
    and not to start the iPad break (only while the page is open and being used). */
 function bonusHb(){

@@ -180,8 +180,14 @@ const Store={
       const merged=mergeBooks(this.book,normBook(r&&r.data,this.user));
       Object.keys(merged).forEach(k=>this.book[k]=merged[k]);
       if(migrateLists(this.book))this.dirty=true;
+      // The must-do summary (book.prog) is what the screen-time system reads. Work from another device or a save that landed
+      // late comes in with the merge, so the summary is worked out again from the merged record; else the report (raw
+      // answers) and the screen-time numbers can differ.
+      if(typeof mustScore==="function")try{const s=mustScore(), o=this.book.prog||{};
+        if(s&&(o.d!==today()||o.c!==s.c||o.a!==s.a||o.a2!==s.a2||o.n!==s.n||JSON.stringify(o.blocks)!==JSON.stringify(s.blocks))){this.book.prog=Object.assign({d:today(),p:s.c},s,{u:Date.now()});this.dirty=true;}}catch(e){}
       const changed=JSON.stringify(this.book)!==before;
-      if(this.dirty){this.dirty=false;await WS.save(this.user,this.pass,this.book);}
+      if(this.dirty){this.dirty=false;await WS.save(this.user,this.pass,this.book);
+        if(typeof bonusAfterSave==="function")bonusAfterSave();} // tell the screen-time system now that the record is in
       this.writeLocal();this.setStatus("saved");
       if(changed&&this.onRemote)this.onRemote();
     }catch(e){
@@ -193,7 +199,9 @@ const Store={
     if(this.again){this.again=false;this.sync();}
   },
 };
-document.addEventListener("visibilitychange",()=>{if(Store.user&&document.visibilityState==="visible")Store.sync();});
+document.addEventListener("visibilitychange",()=>{if(!Store.user)return;
+  if(document.visibilityState==="visible")Store.sync();
+  else if(Store.dirty){clearTimeout(Store.timer);Store.sync();}}); // putting the iPad down: send the last answers now, not in 1.5 s (the page may be frozen by then)
 window.addEventListener("online",()=>{if(Store.user)Store.sync();});
 setInterval(()=>{if(Store.user&&document.visibilityState==="visible"&&!window.__busy)Store.sync();},60000);
 const SYNC_TEXT={idle:"",saving:"Saving…",saved:"Saved",error:"Offline · saved on this device",auth:"Please log in again"};

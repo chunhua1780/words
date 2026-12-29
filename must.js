@@ -48,12 +48,12 @@ const mustCfg=()=>{const c=mustCfg0();if(c.on&&nextTestList()&&!c.items.includes
 const mustCfg0=()=>{const m=(B().prefs||{}).must;
   if(!m||typeof m!=="object"||!("on" in m))return {on:true,mode:"every",date:"",items:MUST_DEFAULT(),lock:false,auto:true}; // a reminder, not a lock: the rest of the app stays open
   let items=(m.items||[]).filter(k=>mustSite().includes(k));
-  if(!m.fl&&!items.includes("shapes")){const i=items.indexOf("maths");items=i<0?[...items,"shapes"]:[...items.slice(0,i+1),"shapes",...items.slice(i+1)];} // 公式四步 added once to lists saved before it existed; a parent can untick it
-  if(!m.uc&&mustSite().includes("units")&&!items.includes("units")){const i=items.indexOf("shapes");items=i<0?[...items,"units"]:[...items.slice(0,i+1),"units",...items.slice(i+1)];} // 单位换算 added once (Year 5)
-  if(!m.a2&&mustSite().includes("add20")&&!items.includes("add20")){const i=items.indexOf("maths");items=i<0?[...items,"add20"]:[...items.slice(0,i),"add20",...items.slice(i)];} // 20以内加减 added once (Year 5)
-  if(!m.cw&&mustSite().includes("core")&&!items.includes("core"))items=["core",...items]; // Year 7: core words every day (added once)
-  if(!m.fr&&mustSite().includes("fracs")&&!items.includes("fracs")){const i=items.indexOf("maths");items=i<0?[...items,"fracs"]:[...items.slice(0,i+1),"fracs",...items.slice(i+1)];} // fractions every day (Year 5)
+  // The list the parent saved is the list. Tasks added to the site later used to be put in "once", but the "once" mark was only
+  // stored when the list was edited again, so they came back every day and counted against completion. Now they are in only
+  // when the parent ticks them (the default list for a new account still has them all). Work done in them anyway still
+  // counts toward accuracy (mustScore: extra blocks, opt:1) and never against completion.
   return {on:!!m.on,mode:m.mode||"every",date:m.date||"",items,lock:m.lock!==false,fl:true,uc:true,a2:true,fr:true,cw:true};};
+const MUST_OPT=["core","sci7","shapes","units","add20","fracs"]; // tasks that used to be added on their own: extra when not on the list
 /* No Limitation Day (birthdays, Christmas, Chinese New Year…): a parent picks the date on the home screen-time page (crewdeck.app).
    The home cloud says so in its answer (bonus.js keeps it in ws_bonus); on that day there is no must-do at all. */
 const mustNoLimit=(t=today())=>{try{const b=JSON.parse(localStorage.getItem("ws_bonus")||"null");return !!(b&&b.d===t&&b.nolimit);}catch(e){return false;}};
@@ -132,6 +132,13 @@ function mustScore(t=today()){
     const x=bn&&FIX_BLOCKS.includes(key)&&fx[key]?Math.min(fx[key].x,bn-br):0;
     k++; sp+=p; r+=br; n+=bn; X+=x; rr+=br+FIX_W*x; if(s.done)dn++;
     blocks.push({k:key,p:Math.round(p*1000)/1000,done:s.done?1:0,r:br,n:bn,...(x?{x}:{})});
+  }
+  for(const key of MUST_OPT.filter(k=>mustSite().includes(k)&&!m.items.includes(k))){ // extra work, not on the list
+    let s; try{s=mustStatus(key,t);}catch(e){continue;}
+    const bn=s&&s.acc&&+s.acc.n>0?+s.acc.n:0; if(!bn)continue; const br=Math.max(0,Math.min(+s.acc.r||0,bn));
+    const x=FIX_BLOCKS.includes(key)&&fx[key]?Math.min(fx[key].x,bn-br):0;
+    r+=br; n+=bn; X+=x; rr+=br+FIX_W*x;
+    blocks.push({k:key,opt:1,p:Math.round((s.done?1:Math.max(0,Math.min(1,+s.p||0)))*1000)/1000,done:s.done?1:0,r:br,n:bn,...(x?{x}:{})});
   }
   return {c:k?Math.round(sp/k*100):0,a:n?Math.round(r/n*100):null,a2:n?Math.round(rr/n*100):null,r,n,x:X,k,done:dn,none:0,blocks};
 }

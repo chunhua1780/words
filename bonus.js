@@ -57,20 +57,20 @@ function fixHtml(){
   if(!S||S.none)return "";
   const items=(S.blocks||[]).filter(b=>!b.skip&&F[b.k]&&F[b.k].m), H0=(MB().hist||{})[today()]||[], last={};
   H0.forEach(h=>{if(h&&h.q)last[h.q]=h;}); // each question once: its latest answer
-  const H=H0.filter(h=>h&&!h.ok&&h.q).filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i).map(h=>({...h,fixed:last[h.q].ok}));
+  const H=H0.filter(h=>h&&!h.ok&&h.q&&h.s!=="Aviation").filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i).map(h=>({...h,fixed:last[h.q].ok}));
   if(!items.length&&!H.length)return "";
   const L=typeof learnNow==="function"?learnNow():null, R=L&&L.R, left=items.reduce((t,b)=>t+F[b.k].m-F[b.k].x,0);
   let goal=""; if(R&&S.n&&S.a2!=null&&S.a2<R.thrA){const need=Math.max(0,Math.ceil((R.thrA/100*S.n-(S.r+FIX_W*S.x))/FIX_W-1e-9));
     goal=need<=left?`<div class="bn-on" style="color:#1d63c9">Fix ${need} more and your accuracy reaches ${R.thrA}%. 再改对 ${need} 题，正确率就到 ${R.thrA}%。</div>`:"";}
   const row=b=>{const f=F[b.k],todo=f.m-f.x;return `<div class="fx-row"><div><b>${FIX_NAME[b.k]||b.k}</b><div class="muted small">${f.m} mistake${f.m>1?"s":""} · ${f.x} fixed 已改对</div></div>
-    ${todo?(f.ready.length?`<button class="btn primary" data-fixb="${b.k}">Try ${f.ready.length} again 再试</button>`:`<span class="muted small">Ready in ${Math.ceil(f.wait/60e3)} min · ${Math.ceil(f.wait/60e3)} 分钟后再试</span>`):`<span class="fx-ok">✓ All fixed</span>`}</div>`;};
+    ${todo?(f.ready.length?`<button class="btn primary" data-fixb="${b.k}">${b.k==="shapes"?`Try ${f.ready.length} again 再试`:`Try ${f.ready.length} like ${f.ready.length>1?"them":"it"} 做同类题`}</button>`:`<span class="muted small">Ready in ${Math.ceil(f.wait/60e3)} min · ${Math.ceil(f.wait/60e3)} 分钟后再试</span>`):`<span class="fx-ok">✓ All fixed</span>`}</div>`;};
   return `<section class="card fix-card">
     <div class="bn-head"><span class="bn-star">🔁</span><div class="bn-txt"><h2>Fix today’s mistakes 改正今天的错题</h2>
-      <div class="muted">Mistakes are how your brain learns. Look at the right answer and the working, then try again after 10 minutes, from memory. Every one you put right wins back screen time. 错题是学习的好机会：先看懂正确答案和步骤，10 分钟后凭记忆再做一次。每改对一题，都能挣回上网时间。</div></div></div>
+      <div class="muted">Mistakes are how your brain learns. First see why each one went wrong and how it is done. After 10 minutes you get a similar question with new numbers: solve it by yourself to show you understand. Every one you put right wins back screen time. 错题是学习的好机会：先看懂为什么错、正确的方法是什么。10 分钟后做一道换了数字的同类题，自己做对，说明真的懂了。每改对一题，都能挣回上网时间。</div></div></div>
     ${goal}${items.map(row).join("")}
     ${H.length?`<details class="fx-list"><summary>See today’s ${H.length} wrong question${H.length>1?"s":""}. 看看今天做错的题</summary>${H.slice(-40).reverse().map(h=>`<div class="fx-q"><div>${esc(String(h.q||""))}</div>
-      <div class="small">${h.fixed?`<span class="fx-ok">✓ Put right 已改对</span> · `:""}<span class="fx-bad">Your answer 你的答案: ${esc(String(h.v||"–"))}</span> · <span class="fx-good">Right answer 正确答案: ${esc(String(h.a||""))}</span></div>${h.w?`<div class="muted small">${esc(String(h.w))}</div>`:""}</div>`).join("")}</details>`:""}
-    <div class="muted small">A fix counts when it is right without Help, at least 10 minutes after the mistake. Each one counts 0.8 of a right answer for screen time. Bonus minutes still come from first-try answers. 改对的题（不用提示、隔 10 分钟以上）按 0.8 题算进上网时间的正确率；奖励时间还是看第一次做对的。</div>
+      <div class="small">${h.fixed?`<span class="fx-ok">✓ Put right 已改对</span> · `:""}<span class="fx-bad">Your answer 你的答案: ${esc(String(h.v||"–"))}</span> · <span class="fx-good">Right answer 正确答案: ${esc(String(h.a||""))}</span></div>${h.dg&&h.dg!=="step"&&typeof dgText==="function"&&dgText(h.dg)?`<div class="small fx-why">🔍 ${esc(dgText(h.dg).en)} ${esc(dgText(h.dg).zh)}</div>`:""}${h.w?`<div class="muted small">${esc(String(h.w))}</div>`:""}</div>`).join("")}</details>`:""}
+    <div class="muted small">A fix counts when the similar question is right without Help, at least 10 minutes after the mistake. Each one counts 0.8 of a right answer for screen time. Bonus minutes still come from first-try answers. 改对的题（不用提示、隔 10 分钟以上）按 0.8 题算进上网时间的正确率；奖励时间还是看第一次做对的。</div>
   </section>`;
 }
 function learnHtml(){

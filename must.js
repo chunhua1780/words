@@ -75,6 +75,7 @@ function fixBlockOf(q){if(typeof MS==="undefined"||!MS||MS.tfix)return "";const 
   return "";}
 const fixKeyOf=q=>q&&q.gen?"w:"+String(q.id).replace(/^g[a-z]*:/,""):q&&q.id;
 function fixTag(q,key,ok,hp,s0){ // called by record() in maths.js after every answer
+  {const vk=typeof MS!=="undefined"&&MS&&MS.tfix&&typeof FIXMAP!=="undefined"&&FIXMAP[q.id]; if(vk&&vk!==q.id&&MQ[vk])return fixTag({...MQ[vk],id:vk,gen:undefined},vk,ok,hp,null);} // a similar question corrects the one she got wrong (learn.js)
   const M=MB(),t=today(),now=Date.now(),tk=fixKeyOf(q)||key,o=M.q[tk]; if(!o||/^(p:|f:)/.test(tk))return;
   if(!q.gen&&s0&&s0.wd)for(const f of ["wd","wt","wb","cx"])if(s0[f]!=null&&o[f]==null)o[f]=s0[f]; // record() rebuilt the object
   if(typeof MS!=="undefined"&&MS&&MS.tfix){if(o.wd!==t||o.cx)return;
@@ -104,7 +105,9 @@ function fixToday(t=today()){
 function fixOpen(b){
   const f=fixToday()[b]; if(!f||!f.ready.length){toast(f&&f.wait?`Try again in ${Math.ceil(f.wait/60e3)} min, so it comes from memory. ${Math.ceil(f.wait/60e3)} 分钟后再试。`:"Nothing to fix here.");return;}
   if(b==="shapes")return openFormulasFix(f.ready);
-  openMaths({kind:"topic",topic:"今天的错题 · Fix today’s mistakes",ids:f.ready.slice(0,15),tfix:true,fixed:0});
+  if(typeof FIXMAP!=="undefined")for(const k of Object.keys(FIXMAP))delete FIXMAP[k];
+  const ids=f.ready.slice(0,15).map(id=>typeof fixVariant==="function"?fixVariant(id):id); // a similar question (same type, new numbers), after the worked example of the one she got wrong
+  openMaths({kind:"topic",topic:"今天的错题 · Fix today’s mistakes",ids,tfix:true,fixed:0});
 }
 document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-fixb]");if(!x)return;e.preventDefault();fixOpen(x.dataset.fixb);});
 

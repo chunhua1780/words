@@ -66,7 +66,8 @@ function dailySet(date,create=true){
   const rnd=seedRand((Store.user||"")+"|"+date), st=M.q;
   const retry=Object.entries(st).filter(([id,s])=>MQ[id]&&!id.startsWith("w:")&&s.ok===false&&(s.last||"")<date).sort((a,b)=>(a[1].last||"")<(b[1].last||"")?-1:1).slice(0,5).map(x=>x[0]);
   // spaced check: a question put right about a week ago comes back once, to see that it has stuck
-  retry.push(...Object.entries(st).filter(([id,s])=>MQ[id]&&!id.startsWith("w:")&&s.ok===true&&s.fx&&!s.cf&&dayDiff(s.fx,date)>=6&&!retry.includes(id)).sort((a,b)=>(a[1].fx<b[1].fx?-1:1)).slice(0,2).map(x=>x[0]));
+  // spaced review: questions once wrong come back when due (after 1, 3, 7, 16, 35 days while remembered; learn.js)
+  retry.push(...(typeof srsDue==="function"?srsDue(date,3,retry):[]));
   retry.unshift(...mCarry(date).filter(id=>!retry.includes(id))); // a day missed or not finished: those questions come first today
   // 4 questions from the weakest topics (under 70% right), so the gaps get extra practice every day
   const weak=weakTopics(), focus=[]; for(const t of weak){const pool=MATHS.filter(q=>q.t===t&&!retry.includes(q.id)).map(q=>q.id).sort((a,b)=>lastSeen(a,st)-lastSeen(b,st)||rnd()-.5);
@@ -322,7 +323,7 @@ function renderMQ(){
   body.innerHTML=`<div class="m-q">
     <div class="row" style="justify-content:space-between"><span class="kind-tag" style="--kc:${topicColor(q.t)}">${esc(q.t)}${mEx(q)?" · 例题 Example":""}</span><span class="muted small">Question ${MS.i+1} of ${n}</span></div>
     ${n>1?`<div class="m-nav"><button class="btn sm" data-mgo="${MS.i-1}" ${MS.i<1?"disabled":""}>‹ Back 上一题</button><div class="m-dots">${MS.ids.map((id,k)=>`<button class="m-dot ${k===MS.i?"on":""} ${id in MS.res?(MS.kind==="test"?"done":MS.res[id]?"ok":"bad"):""}" data-mgo="${k}">${k+1}</button>`).join("")}</div><button class="btn sm" data-mgo="${MS.i+1}" ${MS.i+1>=n?"disabled":""}>Skip 下一题 ›</button></div>`:""}
-    <div class="m-text">${mt(q.q)} <span class="m-tools"><button class="icon-btn sm" id="mSay" aria-label="Read the question">${ic("speaker")}</button>${zhBtnHtml()}</span></div>${zhLine(q.q,"q")}
+    ${typeof fixExHtml==="function"?fixExHtml(q):""}<div class="m-text">${mt(q.q)} <span class="m-tools"><button class="icon-btn sm" id="mSay" aria-label="Read the question">${ic("speaker")}</button>${zhBtnHtml()}</span></div>${zhLine(q.q,"q")}
     ${mFig(q.f)}
     ${q.k==="c"?`<div class="m-opts">${q.c.map((c,i)=>`<button class="opt-btn m-opt ${done&&i===q.a?"right":""} ${MS.wrongPick.includes(i)?"wrong":""}" data-opt="${i}" ${done||MS.wrongPick.includes(i)?"disabled":""}>${fracHtml(esc(c))}${zhLine(c,"opt")}</button>`).join("")}</div>`
     :`<div class="m-answer ${st}"><span class="pre">${pre}</span><span class="val">${(q.k==="f"?fracHtml:x=>x)(esc(q.k==="n"?MS.input.replace(/^(−?)(\d{4,})/,(m,s,d)=>s+(+d).toLocaleString("en-GB")):MS.input))}${done?"":`<i class="caret"></i>`}</span><span class="post">${esc(post)}</span></div>
@@ -344,11 +345,11 @@ function renderMQ(){
 function feedback(q){
   if(MS.state==="locked")return `<div class="mfb">${ic("check")}<div><b>Already answered · 已作答</b><span>Your answer: ${esc(String((((dayOf(MS.key)||{}).ans||{})[q.id]||{}).v||""))} · marks at the end 交卷后看分数</span></div></div><button class="btn primary big" id="mNext">Next 下一题</button>`;
   const st=MS.state, nx=`<button class="btn primary big" id="mNext">${MS.i+1<MS.ids.length?"Next question":"See results"}</button>`;
-  if(st==="retry")return `<div class="mfb warn">${ic("x")}<div><b>Not quite. Have another go.</b><span>Stuck? Tap 答疑 for help, one step at a time.</span></div></div>${explainBox(q,false)}`;
+  if(st==="retry")return `<div class="mfb warn">${ic("x")}<div><b>Not quite. Have another go.</b><span>Stuck? Tap 答疑 for help, one step at a time.</span></div></div>${typeof whyHtml==="function"&&MS.lastV&&MS.lastV.id===q.id?whyHtml(q,MS.lastV.v,false):""}${explainBox(q,false)}`;
   if(st==="right"&&mEx(q))return `<div class="mfb ok">${ic("check")}<div><b>That was the example. Now try ones like it by yourself! 例题做完了，下面的同类题自己做！</b><span>${mt(q.w||"")}</span></div></div>${nx}`;
   if(st==="right"&&MS.helped&&MS.helped[q.id])return `<div class="mfb warn">${ic("check")}<div><b>Right, well done! You used Help, so this one does not count.</b><span>答对了！用了帮助，这题不算分。不会的题型明天会先讲解再练。</span></div></div>${nx}`;
   if(st==="right")return `<div class="mfb ok">${ic("check")}<div><b>${MS.tries>1?"Correct on your second try!":"Correct!"}</b><span>${mt(q.w)}</span></div></div>${explainBox(q,true)}${nx}`;
-  if(st==="shown")return `<div class="mfb bad">${ic("x")}<div><b>The answer is ${fracHtml(esc(showAns(q)))}</b><span>Here is how to work it out, step by step:</span></div></div>${explainBox(q,true)}${nx}`;
+  if(st==="shown")return `<div class="mfb bad">${ic("x")}<div><b>The answer is ${fracHtml(esc(showAns(q)))}</b><span>Here is how to work it out, step by step:</span></div></div>${typeof whyHtml==="function"&&MS.lastV&&MS.lastV.id===q.id?whyHtml(q,MS.lastV.v,true):""}${explainBox(q,true)}${nx}`;
   return MS.kind==="test"?"":explainBox(q,false); // before answering: help with the method only (not in a check-up)
 }
 function press(k){
@@ -383,7 +384,7 @@ function answer(q,v){
     renderMQ(); setTimeout(()=>{if(MS&&MS.wait&&Date.now()>=MS.wait){MS.wait=0;renderMQ();}},6100); return;
   }
   if(MS.kind==="test"){MS.tries=1;record(q,ok,q.k==="c"?q.c[v]:v);nextQ();return;} // a test: one try, marks only at the end
-  MS.tries++;
+  MS.tries++; MS.lastV={id:q.id,v}; // the wrong answer, for “why it went wrong” (learn.js)
   if(ok){MS.state="right";MS.exp=0;beep(true,false);}
   else if(MS.tries<2){MS.state="retry";beep(false);if(q.k==="c")MS.wrongPick.push(v);else MS.input="";renderMQ();return;}
   else{MS.state="shown";MS.exp=99;beep(false);if(q.k==="c")MS.wrongPick.push(v);}
@@ -397,7 +398,8 @@ function record(q,ok,given){
   M.q[key]={n:(s.n||0)+1,r:(s.r||0)+(ok?1:0),ok,last:t,u:Date.now(),...(s.q?{q:s.q}:{}),
     ...(s.wr||!ok?{wr:1}:{}),...(ok&&s.ok===false?{fx:t}:s.fx?{fx:s.fx}:{}),...(s.cf?{cf:s.cf}:ok&&s.fx&&dayDiff(s.fx,t)>=6?{cf:t}:{})}; // wr: once wrong, fx: the day it was put right, cf: still right a week later (spaced check)
   if(q.gen&&!ok){const {id,gen,...keep}=q;M.q["w:"+String(q.id).replace(/^g[a-z]*:/,"")]={n:1,r:0,ok:false,last:t,u:Date.now(),q:keep};} // wrong: keep it for 错题本
-  if(typeof fixTag==="function")try{fixTag(q,key,ok,hp,s);}catch(e){} // today's must-do mistakes and their corrections (must.js)
+  if(typeof fixTag==="function")try{fixTag(q,key,ok,hp,s);}catch(e){}
+  if(typeof learnTag==="function")try{learnTag(q,key,ok,hp,s);}catch(e){} // spaced review: back after 1, 3, 7, 16, 35 days (learn.js) // today's must-do mistakes and their corrections (must.js)
   if(!hp){const L=M.log[t]=M.log[t]||{n:0,r:0}; L.n++; if(ok)L.r++;}
   if(MS.xk&&!q.gen){const X=M.log[MS.xk+":"+t]=M.log[MS.xk+":"+t]||{n:0,r:0};X.n++;if(ok)X.r++;X.u=Date.now();} // afternoon sets (must.js)
   if(q.gen&&!hp){const g=q.gen.split("-")[0],G=M.log[g+":"+t]=M.log[g+":"+t]||{n:0,r:0};G.n++;if(ok)G.r++;G.u=Date.now();
@@ -406,7 +408,7 @@ function record(q,ok,given){
   if(MS.kind==="test"){const d=dayOf(MS.key);d.ans[q.id]={v:String(given).slice(0,20),ok};d.u=Date.now();}
   if(MS.fix){const F=M.log["fx:"+t]=M.log["fx:"+t]||{n:0,r:0};F.n++;if(ok)F.r++;F.left=mistakeIds().length;F.start=Math.max(F.start||0,F.left+(ok?1:0));F.u=Date.now();} // 错题重做 progress (must.js)
   // every answer of the day, for the parent page: the question, the child's answer, the right answer
-  try{const H=M.hist[t]=M.hist[t]||[],n=new Date();if(H.length<400)H.push({...(MS.helped&&MS.helped[q.id]?{h:1}:{}),q:String(q.q||"").slice(0,240),a:String(showAns(q)).slice(0,40),v:String(given==null?"":given).slice(0,40),ok:real,t:String(q.t||"").slice(0,40),...(ok?{}:{w:String(q.w||(q.steps||[]).join(" ")||"").slice(0,320)}),
+  try{const H=M.hist[t]=M.hist[t]||[],n=new Date();if(H.length<400)H.push({...(MS.helped&&MS.helped[q.id]?{h:1}:{}),q:String(q.q||"").slice(0,240),a:String(showAns(q)).slice(0,40),v:String(given==null?"":given).slice(0,40),ok:real,t:String(q.t||"").slice(0,40),...(ok?{}:{w:String(q.w||(q.steps||[]).join(" ")||"").slice(0,320)}),...(!real&&typeof diagnose==="function"?(()=>{try{return {dg:diagnose(q,q.k==="c"?(q.c||[]).indexOf(given):given).code};}catch(e){return {};}})():{}),
     s:MS.kind==="day"?"Daily 20":MS.kind==="test"?"Test":MS.fix?"Fix mistakes":String(MS.topic||"Practice").slice(0,40),tr:MS.tries||1,f:q.fig?1:0,tm:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")});}catch(e){}
   MS.res[q.id]=ok; Store.save();
 }

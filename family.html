@@ -95,15 +95,25 @@ const pcKey=()=>{try{return localStorage.getItem("fam-pckey")||"";}catch(e){retu
    data, rules and commands as the Crew Deck dashboard; Crew Deck stays the only controller). Before, this tab only showed
    the dashboard inside a frame from another site, which iPhone Safari can leave blank. The full dashboard (plans, calendar,
    devices) is still below, opened on demand. Refreshes every 8 seconds while open. */
-const PC_API="https://crewdeck.app/api/parental/";
+/* Same Crew Deck server at two addresses: crewdeck.app first; crewdeck.chunhua1799.workers.dev (parental API only) for
+   networks that block crewdeck.app, e.g. some hotel or foreign networks. The address that worked last is tried first. */
+const PC_HOSTS=["https://crewdeck.app","https://crewdeck.chunhua1799.workers.dev"];
+let PC_HI=0; try{PC_HI=Math.min(+localStorage.getItem("fam-pchost")||0,PC_HOSTS.length-1);}catch(e){}
+let PCNET=null; // result of the connection check: {crewdeck, backup, learning}
 let PCD=null, PCERR="", PCMSG="", PCT=0, PCFULL=false, PCBUSY=false;
 async function pcApi(path,opt={}){const k=pcKey(); if(!k)throw Object.assign(new Error("nokey"),{nokey:1});
   const ac=typeof AbortController!=="undefined"?new AbortController():null; if(ac)setTimeout(()=>ac.abort(),20000);
-  const r=await fetch(PC_API+path,{method:opt.method||"GET",cache:"no-store",signal:ac?ac.signal:undefined,headers:Object.assign({"X-PC-Parent":k},opt.body?{"Content-Type":"application/json"}:{}),body:opt.body});
+  let r=null, last=null;
+  for(let n=0;n<PC_HOSTS.length&&!r;n++){const hi=(PC_HI+n)%PC_HOSTS.length;
+    try{r=await fetch(PC_HOSTS[hi]+"/api/parental/"+path,{method:opt.method||"GET",cache:"no-store",signal:ac?ac.signal:undefined,headers:Object.assign({"X-PC-Parent":k},opt.body?{"Content-Type":"application/json"}:{}),body:opt.body});
+      if(r.status===404&&hi>0){r=null;continue;} // backup address not switched on
+      if(hi!==PC_HI){PC_HI=hi;try{localStorage.setItem("fam-pchost",String(hi));}catch(e){}}}
+    catch(e){last=e; r=null; if(ac&&ac.signal.aborted)break;}}
+  if(!r)throw last||new Error("offline");
   const j=await r.json().catch(()=>({})); if(r.status===401)throw Object.assign(new Error("badkey"),{badkey:1}); return j;}
 async function pcLoad(){clearTimeout(PCT); if(FTAB!=="tv"||!pcKey())return; PCBUSY=true;
   try{const j=await pcApi("state"); if(j&&j.ok){PCD=j;PCERR="";}else PCERR=(j&&j.error)||"error";}
-  catch(e){PCERR=e.badkey?"badkey":e.nokey?"nokey":"offline";}
+  catch(e){PCERR=e.badkey?"badkey":e.nokey?"nokey":"offline"; if(PCERR==="offline"&&!PCNET)pcNetCheck();}
   PCBUSY=false; pcPaint(); if(FTAB==="tv")PCT=setTimeout(pcLoad,document.hidden?60000:8000);}
 async function pcSend(p,label){PCMSG="发送中… Sending…"; pcPaint();
   try{const j=await pcApi("cmd",{method:"POST",body:JSON.stringify(p)}); PCMSG=j.ok?`✓ ${label} (takes effect within 20 s · 20 秒内生效)`:`✗ ${j.error||"没发出去 · not sent"}`;}
@@ -140,7 +150,7 @@ function pcKidHtml(k){
 function pcPanelHtml(){
   if(!pcKey())return "";
   if(PCERR==="badkey")return `<div class="card pc-err">家长码不对，The parent key was not accepted: tap the Change link (🔑) above and enter it again.</div>`;
-  if(!PCD)return `<div class="card muted">${PCERR==="offline"?"连不上 Crew Deck，正在重试… · Can’t reach Crew Deck, retrying…":"正在读取屏幕时间… · Loading screen time…"}</div>`;
+  if(!PCD)return PCERR==="offline"?pcNetHtml():`<div class="card muted">正在读取屏幕时间… · Loading screen time…</div>`;
   const D=PCD, fresh=D.at&&Date.now()-D.at<70e3, cloud=D.mode==="cloud", isFree=(D.free||[]).includes(pcDubaiDay()), kids=D.kids||[];
   return `<div class="pc-top"><span class="pc-dot" style="background:${fresh?"#2e9a68":D.at?"#e0832b":"#999"}"></span>
       <span class="small">${D.at?`路由器 ${Math.max(0,Math.round((Date.now()-D.at)/1000))} 秒前同步 · router synced ${Math.round((Date.now()-D.at)/1000)} s ago`:"路由器还没连上 · router not connected"}${PCERR?` · ⚠ ${PCERR}`:""}</span>
@@ -149,6 +159,19 @@ function pcPanelHtml(){
     ${PCMSG?`<div class="pc-msg">${esc(PCMSG)}</div>`:""}
     <div class="pc-grid">${kids.map(pcKidHtml).join("")}</div>`;
 }
+/* Connection check: which of the family services this phone's current network lets through. */
+async function pcNetCheck(){PCNET={busy:1}; pcPaint();
+  const t=async(u,o)=>{try{const ac=new AbortController();setTimeout(()=>ac.abort(),10000);const r=await fetch(u,Object.assign({cache:"no-store",signal:ac.signal},o||{}));return o&&o.want?r.status===o.want:r.status>0;}catch(e){return false;}};
+  const [cd,bk,lr]=await Promise.all([t("https://crewdeck.app/api/time"),t(PC_HOSTS[1]+"/api/parental/state",{headers:{"X-PC-Parent":"check"},want:401}),
+    t(SB_URL+"/rest/v1/",{headers:{apikey:SB_KEY}})]);
+  PCNET={crewdeck:cd,backup:bk,learning:lr}; pcPaint(); if(cd||bk)pcLoad();}
+function pcNetHtml(){const N=PCNET||{busy:1}, ok=v=>v?"✅ reachable · 能连上":"❌ blocked on this network · 这个网络连不上";
+  return `<div class="card pc-err" style="font-weight:400;color:inherit"><b>连不上 Crew Deck，正在重试… · Can’t reach Crew Deck, retrying…</b>
+    ${N.busy?`<div class="muted small">正在检查网络… · Checking this network…</div>`:`<div class="small" style="margin-top:6px;line-height:1.7">
+      Screen time server (crewdeck.app): ${ok(N.crewdeck)}<br>Screen time backup address: ${ok(N.backup)}<br>Learning data (supabase.co): ${ok(N.learning)}</div>
+      ${!N.crewdeck&&!N.backup?`<div class="small" style="margin-top:6px">The family servers are working (the router and the children’s iPads at home are syncing); the network this phone is on now blocks them. Switch to mobile data, or turn Wi-Fi off and on, then tap Refresh. · 家里的系统正常；是这台手机现在的网络（比如酒店 Wi-Fi）拦住了。换成手机流量再点 Refresh。</div>`:""}`}
+    <div class="row" style="margin-top:8px"><button class="btn" id="pcRecheck">再检查一次 · Check again</button></div></div>`;}
+document.addEventListener("click",e=>{if(e.target&&e.target.id==="pcRecheck"){PCNET=null;pcLoad();}});
 function pcPaint(){const el=document.getElementById("pcPanel"); if(el)el.innerHTML=pcPanelHtml();}
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#pcPanel button"); if(!b)return; const k=b.dataset.k, d=b.dataset;
   if(d.ptf!=null){const on=+d.ptf; if(!confirm(on?"今天设为无限制日：两个孩子今天不限时、不强制休息、不按睡觉时间断网、不查必做、不算奖励。确定？":"取消今天的无限制日，恢复平常的规则？"))return; return pcSend({action:"today_free",on},on?"No Limitation Day today":"normal rules again");}

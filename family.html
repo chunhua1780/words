@@ -73,6 +73,13 @@ let ACC=loadAcc(), BOOKS={}, ERR={}, editing=!ACC.some(a=>a.user&&a.pass), loadi
 /* tabs: the overview of both, or one child's complete parent page shown right here (scores, mistakes, every
    piece of writing with its marks, the plan and advice, words and dictation lists, settings) */
 let FTAB="all", FGOTO=null;
+/* The open tab survives a reload. The page reloads itself quietly when the site has a new version (autoupdate.js);
+   before, it always came back on the Overview, so an open Screen time tab seemed to disappear. Now the tab is kept
+   in the address (#tv, #kid-0, #kid-1) and on this device, and comes back after any reload. */
+function tabSave(v){try{localStorage.setItem("fam-tab",String(v));}catch(e){}
+  try{history.replaceState(null,"",location.pathname+location.search+(v==="all"?"":"#"+(v==="tv"?"tv":"kid-"+v)));}catch(e){}}
+function tabWanted(){let v=(location.hash||"").slice(1);if(!v)try{v=localStorage.getItem("fam-tab")||"";}catch(e){}
+  if(v==="tv")return "tv";const m=/^(?:kid-)?(\d+)$/.exec(v);return m&&ACC[+m[1]]&&ACC[+m[1]].user&&ACC[+m[1]].pass?+m[1]:"all";}
 /* 屏幕时间：家长控制页（crewdeck.app，家里路由器同步），整页嵌在这里；它把自己的高度发过来 */
 const PC_URL="https://crewdeck.app/parental/";
 /* 家长码：嵌在框里谷歌登录存不住，所以这台设备存一个家长码，框里的页面准备好（pcReady）就递进去 */
@@ -83,7 +90,7 @@ const PARENT_REL={y5:"parent.html",y7:"../Candy/parent.html"};
 const SESS_KEY={y5:"ws-session",y7:"y7-session"};
 function openKid(i,goto){const a=ACC[i]; if(!a||!a.user)return;
   try{localStorage.setItem(SESS_KEY[a.kind],JSON.stringify({user:String(a.user).trim().toLowerCase(),pass:a.pass}));}catch(e){} // the parent page logs in with this
-  FTAB=i; FGOTO=goto||null; render(); window.scrollTo(0,0);}
+  FTAB=i; FGOTO=goto||null; tabSave(i); render(); window.scrollTo(0,0);}
 function frameTick(){
   const f=document.getElementById("famIf"); if(!f)return;
   try{const d=f.contentDocument; if(!d||!d.documentElement)return; const h=Math.max(d.body?d.body.scrollHeight:0,600)+40; if(h&&Math.abs(h-f.offsetHeight)>4)f.style.height=h+"px";
@@ -158,8 +165,8 @@ function render(){
       :`<div class="fam-detail"><div class="muted small">${esc(ACC[FTAB].name)} 的全部学习情况：成绩和趋势、错题（具体题目和孩子的答案）、常拼错的单词、阅读、每篇作文/日记全文和 AI 评分、本周计划和 AI 建议、给孩子的建议、每周听写生字、今日必做设置。往下滑都能看到；在这里改的设置会直接生效。 <a href="${PARENT_REL[ACC[FTAB].kind]}" target="_blank" rel="noopener">在新页面打开 ↗</a></div>
         <iframe id="famIf" src="${PARENT_REL[ACC[FTAB].kind]}?embed=1" title="${esc(ACC[FTAB].name)} parent page" scrolling="no" style="width:100%;height:2400px;border:0;display:block"></iframe></div>`}`;
   document.querySelectorAll("[data-kid]").forEach(b=>b.onclick=()=>openKid(+b.dataset.kid,b.dataset.goto));
-  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{FTAB="all";render();});
-  document.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{FTAB="tv";render();window.scrollTo(0,0);});
+  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{FTAB="all";tabSave("all");render();});
+  document.querySelectorAll("[data-tv]").forEach(b=>b.onclick=()=>{FTAB="tv";tabSave("tv");render();window.scrollTo(0,0);});
   {const ks=document.getElementById("pcKeySave"),kc=document.getElementById("pcKeyChg"),pf=document.getElementById("pcIf");
    if(ks)ks.onclick=()=>{const v=document.getElementById("pcKeyIn").value.trim();if(!v)return;try{localStorage.setItem("fam-pckey",v);}catch(e){}render();};
    if(kc)kc.onclick=e=>{e.preventDefault();try{localStorage.removeItem("fam-pckey");}catch(e2){}render();};
@@ -176,7 +183,9 @@ function render(){
     if(!n){alert("这台设备上没有找到孩子已登录的账号。请在孩子平时用的设备上打开这个页面再点。");return;}
     render();};
 }
-render(); if(ACC.some(a=>a.user&&a.pass))loadAll();
+{const w=tabWanted(); if(typeof w==="number")openKid(w); else {FTAB=w; render();}} // back on the tab that was open before the reload
+if(ACC.some(a=>a.user&&a.pass))loadAll();
+addEventListener("hashchange",()=>{const w=tabWanted(); if(w===FTAB)return; if(typeof w==="number")openKid(w); else {FTAB=w; render();}});
 setInterval(()=>{if(!editing&&FTAB==="all"&&document.visibilityState==="visible")loadAll();},120000);
 </script>
 <script src="zhui.js"></script>

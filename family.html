@@ -16,6 +16,13 @@
   .fam-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   .fam-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start}
   .kid{display:flex;flex-direction:column;gap:14px}
+  .pc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}
+  .pc-kid{display:flex;flex-direction:column;gap:8px}.pc-st{color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
+  .pc-big{font-size:30px;font-weight:800;line-height:1.1}.pc-learn{font-size:14px;line-height:1.4;background:color-mix(in srgb,var(--c-blue) 8%,transparent);border-radius:10px;padding:8px 10px}
+  .pc-btns{display:flex;flex-wrap:wrap;gap:6px}.pc-btns .btn.sm{padding:7px 10px;font-size:13px}.pc-btns .btn.bad{color:#fff;background:var(--c-pink);border-color:var(--c-pink)}
+  .pc-err{border:2px solid var(--c-pink);color:var(--c-pink);font-weight:600}
+  .pc-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pc-dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .pc-msg{margin:8px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-green) 10%,transparent);font-weight:600}
   .kid-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
   .kid-head h2{margin:0}
   .tagy{font:700 12px var(--round);padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--kc) 14%,var(--paper));color:var(--kc)}
@@ -84,6 +91,72 @@ function tabWanted(){let v=(location.hash||"").slice(1);if(!v)try{v=localStorage
 const PC_URL="https://crewdeck.app/parental/";
 /* 家长码：嵌在框里谷歌登录存不住，所以这台设备存一个家长码，框里的页面准备好（pcReady）就递进去 */
 const pcKey=()=>{try{return localStorage.getItem("fam-pckey")||"";}catch(e){return "";}};
+/* ===== Screen time panel: drawn here from the Crew Deck backend (crewdeck.app /api/parental/state and /cmd, the same
+   data, rules and commands as the Crew Deck dashboard; Crew Deck stays the only controller). Before, this tab only showed
+   the dashboard inside a frame from another site, which iPhone Safari can leave blank. The full dashboard (plans, calendar,
+   devices) is still below, opened on demand. Refreshes every 8 seconds while open. */
+const PC_API="https://crewdeck.app/api/parental/";
+let PCD=null, PCERR="", PCMSG="", PCT=0, PCFULL=false, PCBUSY=false;
+async function pcApi(path,opt={}){const k=pcKey(); if(!k)throw Object.assign(new Error("nokey"),{nokey:1});
+  const ac=typeof AbortController!=="undefined"?new AbortController():null; if(ac)setTimeout(()=>ac.abort(),20000);
+  const r=await fetch(PC_API+path,{method:opt.method||"GET",cache:"no-store",signal:ac?ac.signal:undefined,headers:Object.assign({"X-PC-Parent":k},opt.body?{"Content-Type":"application/json"}:{}),body:opt.body});
+  const j=await r.json().catch(()=>({})); if(r.status===401)throw Object.assign(new Error("badkey"),{badkey:1}); return j;}
+async function pcLoad(){clearTimeout(PCT); if(FTAB!=="tv"||!pcKey())return; PCBUSY=true;
+  try{const j=await pcApi("state"); if(j&&j.ok){PCD=j;PCERR="";}else PCERR=(j&&j.error)||"error";}
+  catch(e){PCERR=e.badkey?"badkey":e.nokey?"nokey":"offline";}
+  PCBUSY=false; pcPaint(); if(FTAB==="tv")PCT=setTimeout(pcLoad,document.hidden?60000:8000);}
+async function pcSend(p,label){PCMSG="发送中… Sending…"; pcPaint();
+  try{const j=await pcApi("cmd",{method:"POST",body:JSON.stringify(p)}); PCMSG=j.ok?`✓ ${label} (takes effect within 20 s · 20 秒内生效)`:`✗ ${j.error||"没发出去 · not sent"}`;}
+  catch(e){PCMSG=e.badkey?"✗ 家长码不对 · wrong parent key":"✗ 网络不通 · offline";}
+  pcPaint(); pcLoad();}
+const pcMM=s=>s==null?"—":Math.floor(Math.max(0,s)/60)+":"+String(Math.round(Math.max(0,s))%60).padStart(2,"0");
+const pcMin=s=>s==null?"—":Math.round(s/60);
+const PC_ST={play:["在玩 · Playing","#2e9a68"],rest:["强制休息 · Break","#e0832b"],done:["今天用完 · Used up","#d1577f"],pass:["临时放行 · Extra time","#3a72d9"],blocked:["已断网 · Blocked","#d1577f"],
+  idle:["没在玩 · Not playing","#888"],bed:["睡觉时间 · Bedtime","#7b5cc4"],school:["上学时间 · School time","#7b5cc4"],free:["🎉 无限制日 · No limit","#2e9a68"],bonus:["在用奖励 · Using bonus","#3a72d9"]};
+function pcDubaiDay(){const d=new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Dubai"}));return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function pcKidHtml(k){
+  const st=PC_ST[k.state]||[k.state||"—","#888"], id=esc(k.id), nm=esc(k.name||k.id);
+  const big=k.state==="rest"?`${pcMM(k.rest)} <span class="muted small">休息还剩 · break left</span>`:k.state==="pass"?`${k.pass!=null?pcMM(k.pass):"—"} <span class="muted small">放行还剩（不扣额度） · extra time left</span>`
+    :k.state==="bonus"?`${k.bonus||0} min <span class="muted small">奖励还剩 · bonus left</span>`:k.state==="free"?`${pcMin(k.used)} min <span class="muted small">今天玩了（不限） · used, no limit</span>`
+    :`${pcMin(k.state==="play"&&k.next!=null&&k.left!=null?Math.min(k.next,k.left):k.left)} min <span class="muted small">${k.state==="play"&&k.next!=null&&(k.left==null||k.next<k.left)?"到休息 · until a break":"今天还剩 · left today"}</span>`;
+  const L=k.learn, lt=L&&L.nolimit?"🎉 无限制日：不查必做 · No Limitation Day"
+    :L&&L.on?(L.none?"今天没有必做：全部时间，没有奖励 · no must-do today: full time, no bonus"
+      :`必做完成 ${L.c||0}% · 正确 ${L.a==null?"–":(L.x?`${L.a}%→改错后 ${L.a2}%`:L.a+"%")} → 时间 ${L.share}%${L.full!=null?`（${Math.round(L.full*L.share/100)} / ${L.full} 分）`:""} · 奖励 ${L.bonus||0} 分
+        <div class="muted small">Must-do ${L.c||0}% done, ${L.a2!=null?L.a2:L.a!=null?L.a:"–"}% right → ${L.share}% of the time; 80% done and 80% right unlock more.${L.ok===false&&L.why&&L.why!=="nodata"?" ⚠ 学习记录没核对通过 · record not verified":""}</div>`):"";
+  const be=(k.bearn||{})[pcDubaiDay()]||{};
+  const B=(attr,label,cls="")=>`<button class="btn sm ${cls}" ${attr}>${label}</button>`, kk=`data-k="${id}"`;
+  return `<div class="card pc-kid"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">${nm}</h3><span class="pc-st" style="background:${st[1]}">${st[0]}</span></div>
+    <div class="pc-big">${big}</div>
+    <div class="muted small">今天已用 ${pcMin(k.used)} 分${k.cap!=null?` · 额度 ${k.cap} 分`:""}${k.type?` · ${({school:"上学日",rest:"休息日",free:"无限制日"})[k.type]||k.type}`:""} · used ${pcMin(k.used)} of ${k.cap!=null?k.cap:"–"} min</div>
+    ${lt?`<div class="pc-learn">📘 ${lt}</div>`:""}
+    <div class="small">⭐ 奖励存着 <b>${k.bonus||0} 分</b> · today +${be.m||0}${be.av?`（✈️ ${be.av}）`:""} · bonus saved ${k.bonus||0} min</div>
+    <div class="muted small">Extra = more time now without using the limit · Limit = today's allowance · Bonus = saved learning minutes</div><div class="pc-btns">${B(`data-pg="15" ${kk}`,"Extra +15 min")}${B(`data-pg="30" ${kk}`,"Extra +30")}${B(`data-pg="60" ${kk}`,"Extra +60")}
+      ${B(`data-pe="15" ${kk}`,"Limit +15")}${B(`data-pe="-15" ${kk}`,"Limit −15")}
+      ${k.state==="blocked"?B(`data-pc="unblock" ${kk}`,"恢复上网 · Unblock","primary"):B(`data-pc="block" ${kk}`,"立即断网 · Block now","bad")}
+      ${k.state==="rest"?B(`data-pc="endrest" ${kk}`,"结束休息 · End break"):""}${k.state==="pass"?B(`data-pc="endpass" ${kk}`,"结束放行 · End extra time"):""}
+      ${k.bon||k.state==="bonus"?B(`data-pc="bonus_off" ${kk}`,"停止用奖励 · Stop bonus"):(k.bonus>0?B(`data-pc="bonus_on" ${kk}`,"现在用奖励 · Use bonus","primary"):"")}
+      ${B(`data-pb="10" ${kk}`,"Bonus +10")}${B(`data-pb="-10" ${kk}`,"Bonus −10")}${B(`data-pc="reset" ${kk}`,"今日清零 · Reset today")}</div></div>`;
+}
+function pcPanelHtml(){
+  if(!pcKey())return "";
+  if(PCERR==="badkey")return `<div class="card pc-err">家长码不对，The parent key was not accepted: tap the Change link (🔑) above and enter it again.</div>`;
+  if(!PCD)return `<div class="card muted">${PCERR==="offline"?"连不上 Crew Deck，正在重试… · Can’t reach Crew Deck, retrying…":"正在读取屏幕时间… · Loading screen time…"}</div>`;
+  const D=PCD, fresh=D.at&&Date.now()-D.at<70e3, cloud=D.mode==="cloud", isFree=(D.free||[]).includes(pcDubaiDay()), kids=D.kids||[];
+  return `<div class="pc-top"><span class="pc-dot" style="background:${fresh?"#2e9a68":D.at?"#e0832b":"#999"}"></span>
+      <span class="small">${D.at?`路由器 ${Math.max(0,Math.round((Date.now()-D.at)/1000))} 秒前同步 · router synced ${Math.round((Date.now()-D.at)/1000)} s ago`:"路由器还没连上 · router not connected"}${PCERR?` · ⚠ ${PCERR}`:""}</span>
+      ${cloud?(isFree?`<button class="btn sm" data-ptf="0">取消今天的无限制日 · End No Limitation Day</button>`:`<button class="btn sm" data-ptf="1">今天设为无限制日 · Make today a No Limitation Day</button>`):""}</div>
+    ${!fresh&&D.at?`<div class="card pc-err" style="margin:8px 0">⚠ 路由器从 ${new Date(D.at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})} 起没连上云端：指令会等它回来再执行。 · The router has not synced since then; commands wait until it is back.</div>`:""}
+    ${PCMSG?`<div class="pc-msg">${esc(PCMSG)}</div>`:""}
+    <div class="pc-grid">${kids.map(pcKidHtml).join("")}</div>`;
+}
+function pcPaint(){const el=document.getElementById("pcPanel"); if(el)el.innerHTML=pcPanelHtml();}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#pcPanel button"); if(!b)return; const k=b.dataset.k, d=b.dataset;
+  if(d.ptf!=null){const on=+d.ptf; if(!confirm(on?"今天设为无限制日：两个孩子今天不限时、不强制休息、不按睡觉时间断网、不查必做、不算奖励。确定？":"取消今天的无限制日，恢复平常的规则？"))return; return pcSend({action:"today_free",on},on?"No Limitation Day today":"normal rules again");}
+  if(d.pg)return pcSend({action:"grant",kid:k,minutes:+d.pg},`${k}: extra time +${d.pg} min`);
+  if(d.pe)return pcSend({action:"extra",kid:k,minutes:+d.pe},`${k}: today's limit ${+d.pe>0?"+":""}${d.pe} min`);
+  if(d.pb)return pcSend({action:"bonus_add",kid:k,minutes:+d.pb},`${k}: bonus ${+d.pb>0?"+":""}${d.pb} min`);
+  if(d.pc){if(d.pc==="reset"&&!confirm(`把 ${k} 今天的时间清零？`))return; if(d.pc==="block"&&!confirm(`现在给 ${k} 断网？`))return; return pcSend({action:d.pc,kid:k},`${k}: ${b.textContent}`);}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&FTAB==="tv")pcLoad();});
 function pcSendKey(){const f=document.getElementById("pcIf"),k=pcKey();if(f&&k&&f.contentWindow)f.contentWindow.postMessage({pcKey:k},"https://crewdeck.app");}
 addEventListener("message",e=>{if(e.origin!=="https://crewdeck.app"||!e.data)return;if(e.data.pcReady)return pcSendKey();if(!e.data.pcH)return;const f=document.getElementById("pcIf");if(f)f.style.height=(Math.max(600,+e.data.pcH)+20)+"px";});
 const PARENT_REL={y5:"parent.html",y7:"../Candy/parent.html"};
@@ -161,7 +234,10 @@ function render(){
       :FTAB==="tv"?`<div class="fam-detail"><div class="muted small">TV and iPad time (the home router syncs every 20 s): used, left and forced breaks; give more time, block, change limits. · 看电视 / 玩平板的时间：已用、剩余、强制休息；可以放行、阻断、改额度。 <a href="${PC_URL}" target="_blank" rel="noopener">Open in a new window · 在新窗口打开</a></div>
         ${pcKey()?`<div class="muted small" style="margin:6px 0">🔑 家长码已存在这台设备上 · <a href="#" id="pcKeyChg">更换</a></div>`
           :`<div class="card" style="margin:8px 0"><b>第一次在这台设备上用：输入家长码</b><div class="row" style="gap:8px;margin-top:6px"><input id="pcKeyIn" type="password" autocomplete="off" placeholder="家长码 · Parent key" style="flex:1"><button class="btn primary" id="pcKeySave">保存</button></div><div class="muted small">只存在这台设备上，不用谷歌登录。</div></div>`}
-        <iframe id="pcIf" src="${PC_URL}?embed=1" title="Screen time" scrolling="no" style="width:100%;height:1400px;border:0;display:block"></iframe></div>`
+        ${pcKey()?`<div id="pcPanel">${pcPanelHtml()}</div>`:""}
+        <details id="pcFullD" style="margin-top:14px"${PCFULL?" open":""}><summary class="muted"><b>完整控制台：作息计划、日历、设备和流量 · Full Crew Deck dashboard (plans, calendar, devices)</b></summary>
+          <div class="muted small" style="margin:6px 0">Same system and the same data. If it stays blank on this phone, use <a href="${PC_URL}" target="_blank" rel="noopener">Open in a new window · 在新窗口打开</a> (enter the parent key there once).</div>
+          <div id="pcFullBox">${PCFULL?`<iframe id="pcIf" src="${PC_URL}?embed=1" title="Screen time" scrolling="no" style="width:100%;height:1400px;border:0;display:block"></iframe>`:""}</div></details></div>`
       :`<div class="fam-detail"><div class="muted small">${esc(ACC[FTAB].name)} 的全部学习情况：成绩和趋势、错题（具体题目和孩子的答案）、常拼错的单词、阅读、每篇作文/日记全文和 AI 评分、本周计划和 AI 建议、给孩子的建议、每周听写生字、今日必做设置。往下滑都能看到；在这里改的设置会直接生效。 <a href="${PARENT_REL[ACC[FTAB].kind]}" target="_blank" rel="noopener">在新页面打开 ↗</a></div>
         <iframe id="famIf" src="${PARENT_REL[ACC[FTAB].kind]}?embed=1" title="${esc(ACC[FTAB].name)} parent page" scrolling="no" style="width:100%;height:2400px;border:0;display:block"></iframe></div>`}`;
   document.querySelectorAll("[data-kid]").forEach(b=>b.onclick=()=>openKid(+b.dataset.kid,b.dataset.goto));
@@ -170,7 +246,10 @@ function render(){
   {const ks=document.getElementById("pcKeySave"),kc=document.getElementById("pcKeyChg"),pf=document.getElementById("pcIf");
    if(ks)ks.onclick=()=>{const v=document.getElementById("pcKeyIn").value.trim();if(!v)return;try{localStorage.setItem("fam-pckey",v);}catch(e){}render();};
    if(kc)kc.onclick=e=>{e.preventDefault();try{localStorage.removeItem("fam-pckey");}catch(e2){}render();};
-   if(pf)pf.addEventListener("load",()=>setTimeout(pcSendKey,300));}
+   if(pf)pf.addEventListener("load",()=>setTimeout(pcSendKey,300));
+   const fd=document.getElementById("pcFullD"); if(fd)fd.ontoggle=()=>{PCFULL=fd.open; const bx=document.getElementById("pcFullBox"); if(!bx)return;
+     if(fd.open&&!document.getElementById("pcIf")){bx.innerHTML=`<iframe id="pcIf" src="${PC_URL}?embed=1" title="Screen time" scrolling="no" style="width:100%;height:1400px;border:0;display:block"></iframe>`;document.getElementById("pcIf").addEventListener("load",()=>setTimeout(pcSendKey,300));}};
+   if(FTAB==="tv"&&pcKey()&&!PCBUSY)pcLoad(); else if(FTAB!=="tv")clearTimeout(PCT);}
   document.getElementById("fRefresh").onclick=loadAll; reportBind(document.getElementById("app"));
   document.getElementById("fEdit").onclick=()=>{editing=!editing;render();};
   const sv=document.getElementById("fSave");

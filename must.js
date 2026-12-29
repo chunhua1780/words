@@ -125,7 +125,8 @@ function mustScore(t=today()){
   const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:0,a:null,a2:null,r:0,n:0,x:0,k:0,done:0,none:1,blocks:[]};
   let fx={}; try{fx=fixToday(t);}catch(e){}
   const blocks=[]; let sp=0,k=0,r=0,n=0,dn=0,X=0,rr=0;
-  for(const key of m.items){
+  const dd=m.items.includes("maths")&&typeof dayOf==="function"?dayOf(t):null; // the daily 20's challenge questions: an advanced item of their own (screen-time rule 2)
+  for(const key of [...m.items,...(dd&&(dd.ch||[]).length&&!m.items.includes("chal")?["chal"]:[])]){
     let s; try{s=mustStatus(key,t);}catch(e){s={done:false,p:0,acc:null};}
     if(mustNothing(key,t,s)){blocks.push({k:key,skip:key==="fix"?"nomistakes":"notest"});continue;}
     const p=s.done?1:Math.max(0,Math.min(1,+s.p||0)), bn=s.acc&&+s.acc.n>0?+s.acc.n:0, br=bn?Math.max(0,Math.min(+s.acc.r||0,bn)):0;
@@ -188,12 +189,15 @@ function mustStatus0(k,t=today()){
   }
   if(k==="write"){const d=((b.eng||{}).diary||{})[t]||{},n=(String(d.text||"").match(/[A-Za-z’']+/g)||[]).length,goal=typeof DIARY_TARGET==="function"&&b===B()?DIARY_TARGET():Math.max(30,+((b.prefs||{}).diaryWords)||60);
     return {done:!!d.done,p:d.done?1:Math.min(.95,n/goal),sub:d.done?`Finished · ${n} words`:n?`Draft 草稿: ${n} of ${goal} words`:`${n} of ${goal} words`,acc:d.score!=null?{r:d.score,n:8}:null};}
-  if(k==="maths"){const d=typeof dayOf==="function"?dayOf(t):null,a=d?Object.values(d.ans||{}):[];const n=d?d.ids.length:20;
-    return {done:!!d&&a.length>=n,p:a.length/n,sub:`${a.length} of ${n} answered`,acc:acc(a.filter(x=>x.ok).length,a.length)};}
+  if(k==="maths"||k==="chal"){ // daily 20: core questions, and up to 4 challenge questions (advanced, learn.js chPick) counted on their own; right = right first time
+    const d=typeof dayOf==="function"?dayOf(t):null, ch=new Set((d&&d.ch)||[]), ids=d?d.ids.filter(id=>(k==="chal")===ch.has(id)):[], a=ids.map(id=>(d.ans||{})[id]).filter(Boolean), n=d?ids.length:(k==="chal"?0:20), r1=a.filter(x=>x.ok&&(x.tries||1)<=1).length;
+    if(k==="chal")return {done:n>0&&a.length>=n,p:n?a.length/n:0,sub:`${a.length} of ${n} challenge questions`,acc:acc(r1,a.length)};
+    const ca=d?[...ch].filter(id=>(d.ans||{})[id]).length:0;
+    return {done:!!d&&a.length>=n,p:a.length/n,sub:`${a.length} of ${n} answered${ch.size?` · ⭐ challenge ${ca} of ${ch.size}`:""}`,acc:acc(r1,a.length)};}
   if(k==="test"){const d=typeof cuGet==="function"?cuGet(t):null,a=d?Object.values(d.ans||{}):[];const n=d?d.ids.length:15;
     return {done:!!d&&a.length>=n,p:a.length/n,sub:d&&a.length>=n?`Score ${a.filter(x=>x.ok).length}/${n}`:`${a.length} of ${n} answered`,acc:acc(a.filter(x=>x.ok).length,a.length)};}
   if(k==="paper"&&typeof ppKey==="function"){const d=typeof dayOf==="function"?dayOf(ppKey(t)):null,a=d?Object.values(d.ans||{}):[],n=d?d.ids.length:16;
-    return {done:!!d&&a.length>=n,p:Math.min(1,a.length/n),sub:`${a.length} of ${n} questions${a.length?` · ${a.filter(x=>x.ok).length} right`:""}`,acc:acc(a.filter(x=>x.ok).length,a.length)};}
+    return {done:!!d&&a.length>=n,p:Math.min(1,a.length/n),sub:`${a.length} of ${n} questions${a.length?` · ${a.filter(x=>x.ok).length} right`:""}`,acc:acc(a.filter(x=>x.ok&&(x.tries||1)<=1).length,a.length)};}
   if(k==="formula"||k==="paper"){const g=mLog((k==="formula"?"fm:":"pp:")+t)||{n:0,r:0};return {done:g.n>=10,p:Math.min(1,g.n/10),sub:`${Math.min(10,g.n)} of 10 questions`,acc:acc(g.r,g.n)};}
   if(k==="vocab"){const d=((b.eng||{}).plog||{})[t]||{};return {done:(d.vn||0)>=10,p:Math.min(1,(d.vn||0)/10),sub:`${Math.min(10,d.vn||0)} of 10 · what words mean`,acc:acc(d.vr||0,d.vn||0)};}
   if(k==="science"){const s=Object.values((b.reading||{}).done||{}).filter(x=>x.date===t&&x.kind==="Science");return {done:s.length>0,p:s.length?1:0,sub:s.length?`${s[0].title||"Article"} · ${s[0].score}/${s[0].n}`:"One science article and its questions",acc:s.length?acc(s[0].score,s[0].n):null};}
@@ -350,13 +354,13 @@ function mustBanner(){
 /* Optional things that used to sit in the must-do area: the spelling-test card and the weekend afternoon extras
    (never counted by the screen-time system, so they are not called must-do any more). Shown in the Optional section. */
 function mustExtras(){return Store.book?testBanner()+mustPmBanner():"";}
-function mustAllDone(){if(!Store.book||!mustActive())return true;const sc=mustScore();return !!sc&&(sc.none||sc.blocks.filter(x=>!x.skip&&!x.opt).every(x=>x.done));}
+function mustAllDone(){if(!Store.book||!mustActive())return true;const sc=mustScore();return !!sc&&(sc.none||sc.blocks.filter(x=>!x.skip&&!x.opt&&x.k!=="chal").every(x=>x.done));}
 /* Today's must-do: one card, built from mustScore(), the same numbers the screen-time system gets (book.prog). Every
    required task is a row with one button. To do and started ones come first, finished ones go to the bottom with a tick.
    Blocks with nothing to do today (no mistakes to fix, no test coming) are listed as not needed and are not counted. */
 function mustBanner0(){
   const sc=mustScore()||{blocks:[]}, rows=[], skip=[];
-  for(const x of sc.blocks){if(x.opt)continue; if(x.skip){skip.push(x);continue;} let st={}; try{st=mustStatus(x.k);}catch(e){}
+  for(const x of sc.blocks){if(x.opt||x.k==="chal")continue; if(x.skip){skip.push(x);continue;} let st={}; try{st=mustStatus(x.k);}catch(e){}
     rows.push(Object.assign({},st,{k:x.k,done:!!x.done,p:x.p}));}
   const done=rows.filter(x=>x.done).length, all=rows.length>0&&done===rows.length, todo=rows.filter(x=>!x.done), next=todo.find(x=>x.p>0)||todo[0];
   const L=typeof learnNow==="function"?(()=>{try{return learnNow();}catch(e){return null;}})():null;

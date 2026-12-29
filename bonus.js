@@ -31,10 +31,43 @@ async function bonusPing(act,force){
    - Then today's time = 60% + 40% × P of the full time, and bonus = 5 + 25 × P minutes (30 at 100% and 100%).
    Done and right are worked out on this page (mustScore in must.js) so the card moves straight away;
    the cloud checks the same numbers when it reads the account, and only its numbers unlock time. */
+/* Rule 2 (approved 29 Dec 2026, when the cloud's rule has v 2): weighted by difficulty, judged by mastery. The SAME code as the cloud
+   (flight-box crewdeck/bonus.js learnV2), copied here so this card and the screen-time controller always agree:
+   basic 30% (facts, spelling, phonics…), core 50% (daily maths, reading, writing, science…), advanced 20% (test, test paper, challenge questions).
+   Each task = done × quality; quality from right-first-time (a fix counts 0.8): 60% or less = 0, 80% or more = 1.
+   Score S = 30 × basic + 50 × core + 20 × advanced. Time = 50% + 50% × S ÷ 80. 100% needs S ≥ 80, basic and core each ≥ 80% and 80% right;
+   otherwise at most 90%. Bonus 5–30 min only on a full day, from the lower of weighted done and right-first-time. */
+const LV_TIER = { core: 'B', words: 'B', dict: 'B', vocab: 'B', phonics: 'B', facts: 'B', add20: 'B', ftest: 'B', words2: 'B', test: 'A', paper: 'A', chal: 'A' };
+function learnV2(blocks, R) {
+  const g = (k, d) => (R && R[k] != null ? +R[k] : d), W = { B: g('wB', 30), C: g('wC', 50), A: g('wA', 20) }, lo = g('qLo', 60) / 100, hi = g('qHi', 80) / 100, fw = g('fixW', 0.8);
+  const FULL = g('full', 80), thrA = g('thrA', 80), thrC = g('thrC', 80), base = g('base', 50), cap = g('cap', 90), bMin = g('bonusMin', 5), bMax = g('bonusMax', 30);
+  const q = a => Math.max(0, Math.min(1, (a - lo) / Math.max(0.01, hi - lo))), tier = k => LV_TIER[k] || 'C';
+  const use = (blocks || []).filter(b => b && !b.skip && !b.opt), acc = { B: [0, 0, 0], C: [0, 0, 0], A: [0, 0, 0] }, T = { B: [], C: [], A: [] };
+  for (const b of use) { const t = tier(b.k), n = +b.n || 0, r = +b.r || 0, x = +b.x || 0; acc[t][0] += r; acc[t][1] += r + fw * x; acc[t][2] += n; }
+  const At = t => (acc[t][2] ? acc[t][1] / acc[t][2] : null);
+  for (const b of use) { const t = tier(b.k), n = +b.n || 0, r = (+b.r || 0) + fw * (+b.x || 0), p = Math.max(0, Math.min(1, +b.p || 0));
+    let a = null; if (n >= 5) a = r / n; else if (n > 0) { const bs = At(t) != null ? At(t) : hi; a = (r + (5 - n) * bs) / 5; }
+    T[t].push({ k: b.k, p, v: p * (a == null ? 1 : q(a)), a }); }
+  const pres = ['B', 'C', 'A'].filter(t => T[t].length), ws = pres.reduce((s, t) => s + W[t], 0) || 1, avg = (t, f) => T[t].reduce((s, x) => s + x[f], 0) / T[t].length;
+  const V = {}, Cr = {}; for (const t of pres) { V[t] = avg(t, 'v'); Cr[t] = avg(t, 'p'); }
+  const S = pres.reduce((s, t) => s + W[t] * V[t], 0) * 100 / ws, C = pres.reduce((s, t) => s + W[t] * Cr[t], 0) * 100 / ws;
+  const wa = i => { const ts = pres.filter(t => acc[t][2]); if (!ts.length) return null; return ts.reduce((s, t) => s + W[t] * acc[t][i] / acc[t][2], 0) * 100 / ts.reduce((s, t) => s + W[t], 0); };
+  const A = wa(1), A1 = wa(0), cover = ['B', 'C'].every(t => !(t in V) || V[t] >= 0.8 - 1e-9);
+  const why = [S < FULL - 1e-9 ? 'score' : '', 'B' in V && V.B < 0.8 - 1e-9 ? 'basic' : '', 'C' in V && V.C < 0.8 - 1e-9 ? 'core' : '', A == null || A < thrA ? 'acc' : ''].filter(Boolean);
+  const full = !why.length; let share = base + (100 - base) * Math.min(1, S / FULL); if (!full) share = Math.min(share, cap);
+  const T0 = Math.max(thrC, thrA); let P = 0, bonus = 0;
+  if (full && A1 != null && A1 >= thrA) { P = Math.round(Math.max(0, Math.min(1, (Math.min(C, A1) - T0) / Math.max(1, 100 - T0))) * 100) / 100; bonus = Math.min(bMax, Math.round(bMin + (bMax - bMin) * P)); }
+  const pc = x => (x == null ? null : Math.round(x * 100));
+  return { v: 2, S: Math.round(S * 10) / 10, C: Math.round(C), A: A == null ? null : Math.round(A), A1: A1 == null ? null : Math.round(A1), full, why, share: Math.round(share * 10) / 10, P, bonus,
+    tv: { B: pc(V.B), C: pc(V.C), A: pc(V.A) }, ta: { B: acc.B[2] ? pc(acc.B[0] / acc.B[2]) : null, C: acc.C[2] ? pc(acc.C[0] / acc.C[2]) : null, A: acc.A[2] ? pc(acc.A[0] / acc.A[2]) : null },
+    bl: pres.flatMap(t => T[t].map(x => ({ k: x.k, t, v: pc(x.v), a: pc(x.a) }))) };
+}
+
 /* time uses the accuracy after corrections (a2), bonus uses first-try accuracy (a) */
-function learnCalc(R,c,a,none,a2){
+function learnCalc(R,c,a,none,a2,blocks){
   const e={met:false,score:null,P:0,share:R.base,bonus:0,aT:a2!=null?a2:a};
   if(none){e.share=100;return e;} // a normal day with no must-do set: all the normal time, no bonus
+  if(+R.v>=2&&blocks&&blocks.length){const x=learnV2(blocks,R);return Object.assign(e,{v:2,x,met:x.full,score:x.S,P:x.P,share:x.share,bonus:x.bonus,aT:x.A});}
   const T=Math.max(R.thrC,R.thrA), Pof=sc=>Math.round(Math.max(0,Math.min(1,(sc-T)/Math.max(1,100-T)))*1000)/1000;
   if(e.aT!=null&&c>=R.thrC&&e.aT>=R.thrA){e.met=true;e.score=Math.min(c,e.aT);e.P=Pof(e.score);e.share=Math.round((R.restore+(100-R.restore)*e.P)*10)/10;}
   else if(e.aT!=null)e.score=Math.min(c,e.aT);
@@ -45,7 +78,7 @@ function learnNow(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user||b.d!==today())return null;
   const L=b.learn; if(!L||!L.on||!L.rule||L.free||L.full==null)return null;
   let s=null; if(typeof mustScore==="function"){try{s=mustScore();}catch(e){}}
-  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, a2=s?s.a2:(L.a2!=null?L.a2:L.a), none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none,a2);
+  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, a2=s?s.a2:(L.a2!=null?L.a2:L.a), none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none,a2,s&&s.blocks);
   return {R,c,a,a2,x:s?s.x:(+L.x||0),n:s?s.n:L.n,r:s?s.r:L.r,none,e,k:s?s.k:L.k,done:s?s.done:L.done,share:+L.share,bonus:+L.bonus||0,full:L.full,cap:Math.round(L.full*(+L.share)/100),
     calcCap:Math.round(L.full*e.share/100)};
 }
@@ -73,6 +106,26 @@ function fixHtml(){
     <div class="muted small">A fix counts when the similar question is right without Help, at least 10 minutes after the mistake. Each one counts 0.8 of a right answer for screen time. Bonus minutes still come from first-try answers. 改对的题（不用提示、隔 10 分钟以上）按 0.8 题算进上网时间的正确率；奖励时间还是看第一次做对的。</div>
   </section>`;
 }
+function learnHtml2(L){
+  const R=L.R, x=L.e.x, all=L.share>=100, FULL=R.full||80, nm={B:"Basic 基础",C:"Core 核心",A:"Advanced 进阶"}, wt={B:R.wB,C:R.wC,A:R.wA};
+  const bar=t=>x.tv[t]==null?"":`<div class="ln-row"><span>${nm[t]} <i class="muted">${wt[t]}%</i></span><div class="ln-bar"><i style="width:${Math.min(100,x.tv[t])}%"></i>${t!=="A"?`<em style="left:80%"></em>`:""}</div><b>${x.tv[t]}%</b></div>`;
+  const tip={score:`learning score ${x.S} of ${FULL}`,basic:"basic tasks to 80% (spelling, facts…)",core:"core tasks to 80% (maths, reading, writing…)",acc:`${R.thrA}% right (now ${x.A==null?"no answers yet":x.A+"%"}; fixing mistakes helps)`};
+  const tipZh={score:`学习分 ${x.S}/${FULL}`,basic:"基础必做到 80%（拼写、口算…）",core:"核心必做到 80%（数学、阅读、写作…）",acc:`正确率 ${R.thrA}%（现在 ${x.A==null?"还没答题":x.A+"%"}，改错题能提高）`};
+  const weak=x.bl.filter(b=>b.a!=null&&b.a<R.qHi&&b.v<100).map(b=>(typeof MUST_ALL!=="undefined"&&MUST_ALL[b.k]?MUST_ALL[b.k].t:b.k==="chal"?"Challenge":b.k)+" "+b.a+"%").slice(0,3);
+  const wait=L.e.share>L.share?`<div class="muted small">Checking your work… the new time shows within a few minutes. 正在核对，几分钟内更新。</div>`:"";
+  return `<section class="card learn-card ${all?"all":""}">
+    <div class="bn-head"><span class="bn-star">${all?"🎉":"📘"}</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
+      <div class="bn-big"><b>${L.cap}</b> of ${L.full} min</div></div></div>
+    <div class="ln-row"><span><b>Learning score 学习分</b></span><div class="ln-bar"><i style="width:${Math.min(100,x.S)}%"></i><em style="left:${FULL}%"></em></div><b>${Math.round(x.S)}</b></div>
+    ${bar("B")}${bar("C")}${bar("A")}
+    <div class="muted small">Right first time 第一次就对: ${x.A1==null?"–":x.A1+"%"}${x.A!=null&&x.A!==x.A1?` · with fixes 改错后 ${x.A}%`:""}${weak.length?` · Practise more 还要多练: ${esc(weak.join(", "))}`:""}</div>
+    ${x.full?`<div class="bn-on" style="color:#22a06b">All your time (${L.full} min)${x.bonus?` and ${x.bonus} bonus min`:""}. Great learning! 全部时间${x.bonus?` + 奖励 ${x.bonus} 分钟`:""}，学得真好！</div>`
+      :`<div class="bn-on" style="color:#b25e09">Now ${x.share}% of your time (${L.calcCap} min). For all of it: ${x.why.map(w=>tip[w]).join(", ")}. 现在 ${x.share}% 时间。要全部时间：${x.why.map(w=>tipZh[w]).join("，")}。</div>`}
+    ${wait}
+    <div class="muted small">Understanding counts, not time or amount. Each task counts by how much is done and how much is right first time (80% right = full marks for it). Basic work is only 30% of the score, so easy questions alone can't earn it all. Score ${FULL} with basic and core done well = all your time; advanced work and right-first-time answers add bonus minutes.
+      看的是学懂了没有，不看花多久、做多少。每项按完成多少、第一次答对多少算（对 80% 就满分）。基础只占 30%，只做简单题拿不满。学习分到 ${FULL}、基础和核心都做好 = 全部时间；进阶题和第一次答对的越多，奖励越多。</div>
+  </section>`;
+}
 function learnHtml(){
   const b=BONUS; if(b&&b.nolimit&&b.d===today()&&typeof Store!=="undefined"&&b.u===Store.user)return `<section class="card learn-card all">
     <div class="bn-head"><span class="bn-star">🎉</span><div class="bn-txt"><h2>No Limitation Day 今天是无限制日</h2>
@@ -82,6 +135,7 @@ function learnHtml(){
   const R=L.R, e=L.e, all=L.share>=100, aTxt=L.a==null?"–":L.x?`${L.a2}%`:L.a+"%";
   if(L.none)return `<section class="card learn-card all"><div class="bn-head"><span class="bn-star">📗</span><div class="bn-txt"><h2>Screen time today 今天的上网时间</h2>
       <div class="bn-big"><b>${L.full}</b> of ${L.full} min</div><div class="muted">No must-do today, so you have all your normal time (no bonus today). 今天没有必做：全部正常时间（今天没有奖励）。</div></div></div></section>`;
+  if(L.e.v===2)return learnHtml2(L);
   const aT=L.e.aT, need=[L.c<R.thrC?`finish ${R.thrC}% of the must-do (now ${L.c}%)`:"",aT==null||aT<R.thrA?`get ${R.thrA}% right (now ${aT==null?"no answers yet":aT+"%"}; fixing mistakes helps)`:""].filter(Boolean);
   const needZh=[L.c<R.thrC?`必做完成到 ${R.thrC}%（现在 ${L.c}%）`:"",aT==null||aT<R.thrA?`正确率到 ${R.thrA}%（现在 ${aT==null?"还没答题":aT+"%"}，改错题能提高）`:""].filter(Boolean);
   const wait=e.share>L.share?`<div class="muted small">Checking your work… the new time shows within a few minutes. 正在核对，几分钟内更新。</div>`:"";

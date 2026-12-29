@@ -133,7 +133,7 @@ function pcKidHtml(k){
   const L=k.learn, lt=L&&L.nolimit?"🎉 无限制日：不查必做 · No Limitation Day"
     :L&&L.on?(L.none?"今天没有必做：全部时间，没有奖励 · no must-do today: full time, no bonus"
       :`必做完成 ${L.c||0}% · 正确 ${L.a==null?"–":(L.x?`${L.a}%→改错后 ${L.a2}%`:L.a+"%")} → 时间 ${L.share}%${L.full!=null?`（${Math.round(L.full*L.share/100)} / ${L.full} 分）`:""} · 奖励 ${L.bonus||0} 分
-        <div class="muted small">Must-do ${L.c||0}% done, ${L.a2!=null?L.a2:L.a!=null?L.a:"–"}% right → ${L.share}% of the time; 80% done and 80% right unlock more.${L.ok===false&&L.why&&L.why!=="nodata"?" ⚠ 学习记录没核对通过 · record not verified":""}</div>`):"";
+        <div class="muted small">${L.v===2?`Learning score ${Math.round(L.s||0)}/80 (basic ${L.tv&&L.tv.B!=null?L.tv.B:"–"}% · core ${L.tv&&L.tv.C!=null?L.tv.C:"–"}% · advanced ${L.tv&&L.tv.A!=null?L.tv.A:"–"}%), ${L.a!=null?L.a:"–"}% right first time → ${L.share}% of the time. Score 80 with basic and core at 80% = all the time.`:`Must-do ${L.c||0}% done, ${L.a2!=null?L.a2:L.a!=null?L.a:"–"}% right → ${L.share}% of the time; 80% done and 80% right unlock more.`}${L.ok===false&&L.why&&L.why!=="nodata"?" ⚠ 学习记录没核对通过 · record not verified":""}</div>`):"";
   const be=(k.bearn||{})[pcDubaiDay()]||{};
   const B=(attr,label,cls="")=>`<button class="btn sm ${cls}" ${attr}>${label}</button>`, kk=`data-k="${id}"`;
   return `<div class="card pc-kid"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">${nm}</h3><span class="pc-st" style="background:${st[1]}">${st[0]}</span></div>

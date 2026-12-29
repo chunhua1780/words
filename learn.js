@@ -151,3 +151,12 @@ function fixExHtml(q){
     ${st.length?`<ol class="small">${st.map(s=>`<li>${typeof mt==="function"?mt(s):lEsc(s)}</li>`).join("")}</ol>`:""}
     <div class="small" style="margin-top:6px"><b>Now use the same method on the new question below, by yourself.</b> 现在自己用同样的方法做下面这道新题。</div></details>`;
 }
+/* 4. Challenge questions (screen-time rule 2, advanced level): when a day's 20 is made, up to 4 of its questions are marked
+   as challenge: the school test-paper types (gd:) and question types she has never answered before (new problems,
+   not practice of what she knows). They count as advanced work (20% of the learning score); the rest of the 20 is core. */
+function chPick(ids,st,skip){
+  st=st||{}; const seenO=new Set(); for(const [id,s] of Object.entries(st))if(s&&s.n&&MQ[id]&&MQ[id].o)seenO.add(MQ[id].o);
+  const no=new Set(skip||[]), out=ids.filter(id=>/^gd:/.test(id)&&!no.has(id)).slice(0,4), oUsed=new Set();
+  for(const id of ids){if(out.length>=4)break;const q=MQ[id];if(!q||!q.o||no.has(id)||out.includes(id)||st[id]||seenO.has(q.o)||oUsed.has(q.o))continue;oUsed.add(q.o);out.push(id);}
+  return out;
+}

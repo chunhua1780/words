@@ -107,7 +107,7 @@ function bonusBanner(){
       ${b.on?`<button class="btn" data-bonus="off">Stop for now 先停下</button>`:b.bal>0?`<button class="btn primary" data-bonus="on">Use my bonus 用奖励时间</button>`:""}</div>
     ${b.on?`<div class="bn-on">The bonus is on: your screen time comes from the bonus now. 正在用奖励时间，不扣今天的时间。</div>`:""}
     ${b.msg?`<div class="bn-on">${esc(b.msg)}</div>`:""}
-    <div class="muted small">Today: +${t.m||0} min earned · studied ${t.min||0} min${acc}. <span>今天攒了${t.m||0}分钟，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
+    <div class="muted small">Today: +${t.m||0} min earned${t.av?` (✈️ ${t.av} from aviation)`:""} · studied ${t.min||0} min${acc}.${t.avWait&&t.avAll?` ✈️ ${t.avAll} aviation min count once the must-do is 80% done.`:""} <span>今天攒了${t.m||0}分钟${t.av?`（航空知识 ${t.av} 分）`:""}，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
     ${(()=>{const L=learnNow();if(!L)return "";if(L.none)return `<div class="bn-on" style="color:#b25e09">No must-do today, so no bonus today. 今天没有必做，没有奖励。</div>`;return L.bonus>0?`<div class="bn-on" style="color:#22a06b">Bonus from today’s must-do: ${L.bonus} min. 今天必做挣的奖励：${L.bonus} 分钟。</div>`
       :`<div class="bn-on" style="color:#b25e09">Bonus starts at ${L.R.thrC}% done and ${L.R.thrA}% right: ${L.R.bonusMin} to ${L.R.bonusMax} min a day. 必做完成 ${L.R.thrC}% 且正确 ${L.R.thrA}% 才有奖励：每天 ${L.R.bonusMin}–${L.R.bonusMax} 分钟。</div>`;})()}
   </section></div>`;

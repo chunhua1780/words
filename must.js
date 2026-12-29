@@ -68,11 +68,22 @@ const mustActive=(t=today())=>{const m=mustCfg();return m.on&&m.items.length&&(m
    for screen time (a2), so fixing every mistake always reaches 80%. Bonus minutes still use first-try accuracy (a). */
 const FIX_GAP=10*60e3, FIX_W=0.8;
 function fixBlockOf(q){if(typeof MS==="undefined"||!MS||MS.tfix)return "";const t=today();
-  if(MS.kind==="day"&&MS.date===t)return "maths";
+  if(MS.kind==="day"&&MS.date===t){const d=typeof dayOf==="function"?dayOf(t):null;return d&&(d.ch||[]).includes(q&&q.id)?"chal":"maths";}
   if(MS.kind==="test"&&MS.key==="test-"+t)return "test";
   if(MS.ppDay&&MS.ppDay==="pp-"+t)return "paper";
   if(q&&q.gen&&String(q.gen).startsWith("fm-"))return "formula";
+  // every other must-do answered in this player can be fixed too (rule 2): Year 7 science, fractions, rounding, calculation
+  if(q&&q.sci)return "sci7";
+  if(MS.xk==="rd")return "round"; if(MS.xk==="fr")return "fracs";
+  if(q&&q.gen){const g=String(q.gen).split("-")[0];if(g==="cc")return "calc";if(g==="fr")return "fracs";if(g==="rd")return "round";}
   return "";}
+/* Fixes in the drills and in spelling (number facts, add to 20, units, new words): a fact or word got wrong today is fixed when it is
+   answered right again at least FIX_GAP later (the same fact: recalling it is the skill). Saved in maths.log["dfx:"+day][task][id] =
+   {wt: time of the last wrong answer, cx: time it was put right, o: the item, to ask it again}; the cloud checks the same record. */
+function dfixWrong(b,id,o){const t=today(),M=MB(),D=M.log["dfx:"+t]=M.log["dfx:"+t]||{},X=D[b]=D[b]||{},e=X[id];if(e&&e.cx)return;
+  X[id]={wt:Date.now(),o:o||(e&&e.o)||null};}
+function dfixRight(b,id){const D=(MB().log["dfx:"+today()]||{})[b],e=D&&D[id];if(!e||e.cx)return false;if(Date.now()-(+e.wt||0)>=FIX_GAP){e.cx=Date.now();return true;}return false;}
+const DFIX=["facts","add20","units","words"];
 const fixKeyOf=q=>q&&q.gen?"w:"+String(q.id).replace(/^g[a-z]*:/,""):q&&q.id;
 function fixTag(q,key,ok,hp,s0){ // called by record() in maths.js after every answer
   {const vk=typeof MS!=="undefined"&&MS&&MS.tfix&&typeof FIXMAP!=="undefined"&&FIXMAP[q.id]; if(vk&&vk!==q.id&&MQ[vk])return fixTag({...MQ[vk],id:vk,gen:undefined},vk,ok,hp,null);} // a similar question corrects the one she got wrong (learn.js)
@@ -88,7 +99,7 @@ function fixBackfill(t=today()){
   const M=MB(); if(!M||!M.q)return;
   const tag=(d,b)=>{if(!d||!d.ans)return;for(const [id,a] of Object.entries(d.ans)){if(!a||a.ok)continue;const q=typeof MQ!=="undefined"?MQ[id]:null;
     const tk=q&&q.gen?fixKeyOf(q):id,o=M.q[tk]; if(!o||o.wd===t||/^(p:|f:)/.test(tk))continue; o.wd=t;o.wb=b;o.wt=0;delete o.cx;}};
-  try{if(typeof dayOf==="function"){tag(M.days&&M.days[t]?dayOf(t):null,"maths");tag(M.days&&M.days["test-"+t]?dayOf("test-"+t):null,"test");tag(M.days&&M.days["pp-"+t]?dayOf("pp-"+t):null,"paper");}}catch(e){}
+  try{if(typeof dayOf==="function"){tag(M.days&&M.days[t]?dayOf(t):null,"maths");{const d=M.days&&M.days[t]?dayOf(t):null;if(d&&d.ch)for(const id of d.ch){const o=M.q[id];if(o&&o.wd===t&&o.wb==="maths"&&!o.cx)o.wb="chal";}}tag(M.days&&M.days["test-"+t]?dayOf("test-"+t):null,"test");tag(M.days&&M.days["pp-"+t]?dayOf("pp-"+t):null,"paper");}}catch(e){}
   try{const L=M.log["fl:"+t]; if(L&&L.items&&typeof flWhat==="function"&&typeof flF==="function"){const H=(M.hist||{})[t]||[];
     for(const it of L.items){const k=it.k; if((L.wr||{})[k]!=null)continue; const w=flWhat(flF(k));
       if(H.some(h=>h&&!h.ok&&h.t==="Formulas"&&!h.s&&String(h.q||"").endsWith(w)))L.wr={...(L.wr||{}),[k]:0};}}}catch(e){}
@@ -100,11 +111,18 @@ function fixToday(t=today()){
   if(typeof registerMistakes==="function")try{registerMistakes();}catch(e){}
   for(const [id,s] of Object.entries(M.q))if(s&&s.wd===t&&s.wb&&(typeof MQ==="undefined"||MQ[id]))add(s.wb,id,s.wt,s.cx);
   const L=M.log["fl:"+t]; if(L&&L.wr)for(const k of Object.keys(L.wr))add("shapes",k,L.wr[k],(L.cx||{})[k]);
+  const D=M.log["dfx:"+t]; if(D)for(const b of Object.keys(D))for(const [id,e] of Object.entries(D[b]||{}))if(e)add(b,id,e.wt,e.cx);
   return out;
 }
 function fixOpen(b){
   const f=fixToday()[b]; if(!f||!f.ready.length){toast(f&&f.wait?`Try again in ${Math.ceil(f.wait/60e3)} min, so it comes from memory. ${Math.ceil(f.wait/60e3)} 分钟后再试。`:"Nothing to fix here.");return;}
   if(b==="shapes")return openFormulasFix(f.ready);
+  if(DFIX.includes(b)){const D=(MB().log["dfx:"+today()]||{})[b]||{},objs=f.ready.map(id=>D[id]&&D[id].o).filter(Boolean);
+    if(b==="facts"&&typeof openDrillFix==="function"&&objs.length)return openDrillFix(objs);
+    if(b==="add20"&&typeof openAdd20Fix==="function"&&objs.length)return openAdd20Fix(objs);
+    if(b==="units"&&typeof openUnitsFix==="function"&&objs.length)return openUnitsFix(objs);
+    if(b==="words"&&typeof startSession==="function")return startSession("full",f.ready.filter(id=>B().words[id]),{listDate:today(),fixWords:true});
+    return toast("Nothing to fix here.");}
   if(typeof FIXMAP!=="undefined")for(const k of Object.keys(FIXMAP))delete FIXMAP[k];
   const ids=f.ready.slice(0,15).map(id=>typeof fixVariant==="function"?fixVariant(id):id); // a similar question (same type, new numbers), after the worked example of the one she got wrong
   openMaths({kind:"topic",topic:"今天的错题 · Fix today’s mistakes",ids,tfix:true,fixed:0});
@@ -119,7 +137,7 @@ document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest
    blocks = each block {k, p, done, r, n, x} (or {k, skip}), so the cloud and the parent can check every number.
    none = 1 when no must-do is set for today. Saved in book.prog on every save. */
 const mustNothing=(k,t,s)=>(k==="fix"&&s.done&&!((mLog("fx:"+t)||{}).n))||(k==="ftest"&&!nextTestList(t));
-const FIX_BLOCKS=["maths","test","paper","formula","shapes"];
+const FIX_BLOCKS=["maths","test","paper","formula","shapes","chal","sci7","fracs","round","calc","facts","add20","units","words"];
 function mustScore(t=today()){
   const b=B(); if(!b)return null;
   const m=mustCfg(); if(!m.on||!m.items.length||!(m.mode==="every"||m.date===t))return {c:0,a:null,a2:null,r:0,n:0,x:0,k:0,done:0,none:1,blocks:[]};

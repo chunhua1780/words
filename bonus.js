@@ -36,7 +36,7 @@ async function bonusPing(act,force){
    basic 30% (facts, spelling, phonics…), core 50% (daily maths, reading, writing, science…), advanced 20% (test, test paper, challenge questions).
    Each task = done × quality; quality from right-first-time (a fix counts 0.8): 60% or less = 0, 80% or more = 1.
    Score S = 30 × basic + 50 × core + 20 × advanced. Time = 50% + 50% × S ÷ 80. 100% needs S ≥ 80, basic and core each ≥ 80% and 80% right;
-   otherwise at most 90%. Bonus 5–30 min only on a full day, from the lower of weighted done and right-first-time. */
+   at most 90% while basic or core is under 80%. Bonus 5–30 min only on a full day, from the lower of weighted done and right-first-time. */
 const LV_TIER = { core: 'B', words: 'B', dict: 'B', vocab: 'B', phonics: 'B', facts: 'B', add20: 'B', ftest: 'B', words2: 'B', test: 'A', paper: 'A', chal: 'A' };
 function learnV2(blocks, R) {
   const g = (k, d) => (R && R[k] != null ? +R[k] : d), W = { B: g('wB', 30), C: g('wC', 50), A: g('wA', 20) }, lo = g('qLo', 60) / 100, hi = g('qHi', 80) / 100, fw = g('fixW', 0.8);
@@ -54,7 +54,9 @@ function learnV2(blocks, R) {
   const wa = i => { const ts = pres.filter(t => acc[t][2]); if (!ts.length) return null; return ts.reduce((s, t) => s + W[t] * acc[t][i] / acc[t][2], 0) * 100 / ts.reduce((s, t) => s + W[t], 0); };
   const A = wa(1), A1 = wa(0), cover = ['B', 'C'].every(t => !(t in V) || V[t] >= 0.8 - 1e-9);
   const why = [S < FULL - 1e-9 ? 'score' : '', 'B' in V && V.B < 0.8 - 1e-9 ? 'basic' : '', 'C' in V && V.C < 0.8 - 1e-9 ? 'core' : '', A == null || A < thrA ? 'acc' : ''].filter(Boolean);
-  const full = !why.length; let share = base + (100 - base) * Math.min(1, S / FULL); if (!full) share = Math.min(share, cap);
+  // 90% 封顶只用在基础或核心没做好的时候（家长 2026-12-29 改）：其他情况时间随学习分一直往上走，改一道错题就多一点时间
+  const full = !why.length, short = why.includes('basic') || why.includes('core'); let share = base + (100 - base) * Math.min(1, S / FULL);
+  if (short) share = Math.min(share, cap); else if (!full) share = Math.min(share, 99);
   const T0 = Math.max(thrC, thrA); let P = 0, bonus = 0;
   if (full && A1 != null && A1 >= thrA) { P = Math.round(Math.max(0, Math.min(1, (Math.min(C, A1) - T0) / Math.max(1, 100 - T0))) * 100) / 100; bonus = Math.min(bMax, Math.round(bMin + (bMax - bMin) * P)); }
   const pc = x => (x == null ? null : Math.round(x * 100));
@@ -265,6 +267,12 @@ function todoHtml(){
       const w=(+s.wt||0)+gap-now;return `<button class="td-q td-w ${s.cx?"fixed":""}" data-fixb="${k}"><span class="td-n">${s.cx?"✓":"✗"}</span><span class="td-t">${esc(tdTxt(q.q||id))}
         ${h.v!=null||h.a!=null?`<span class="td-ans">Your answer 你的答案: <b class="bad">${esc(String(h.v==null?"–":h.v))}</b> · Right answer 正确答案: <b class="good">${esc(String(h.a==null?"":h.a))}</b></span>`:""}</span>
         <span class="td-st">${s.cx?"Fixed 已改对":w>0?`In ${Math.ceil(w/60e3)} min`:"Fix now 去改"}</span></button>`;});
+    if(typeof DFIX!=="undefined"&&DFIX.includes(k)){const D=((M&&M.log&&M.log["dfx:"+t])||{})[k]||{};
+      for(const [id,e] of Object.entries(D)){if(!e)continue;const o=e.o||{},w=(+e.wt||0)+gap-now,
+        txt=k==="words"?`Spell “${o.w||(B().words[id]||{}).w||id}”`:k==="units"?`Units: ${typeof UC_BY!=="undefined"&&UC_BY[o.k]&&typeof ucFact==="function"?ucFact(UC_BY[o.k]):o.k||id}`:o.q?`${o.q} = ?`:id;
+        if(o.q)seenQ.add(o.q);
+        qs.push(`<button class="td-q td-w ${e.cx?"fixed":""}" data-fixb="${k}"><span class="td-n">${e.cx?"✓":"✗"}</span><span class="td-t">${esc(tdTxt(txt))}${o.ans!=null&&!e.cx?``:o.ans!=null?`<span class="td-ans">Right answer 正确答案: <b class="good">${esc(String(o.ans))}</b></span>`:""}</span>
+          <span class="td-st">${e.cx?"Fixed 已改对":w>0?`In ${Math.ceil(w/60e3)} min`:"Fix now 去改"}</span></button>`);}}
     if(k==="shapes"&&f.m)qs.push(`<button class="td-q td-w" data-fixb="shapes"><span class="td-n">✗</span><span class="td-t">${f.m-f.x} shape formula${f.m-f.x>1?"s":""} to try again</span><span class="td-st">${f.ready.length?"Fix now 去改":f.wait?`In ${Math.ceil(f.wait/60e3)} min`:"Fixed"}</span></button>`);
     if(!qs.length)continue; const todo=f.m-f.x;
     const g=todo?tdGain(bl=>{const b=bl.find(x=>x.k===k);if(b)b.x=Math.min((+b.x||0)+todo,(+b.n||0)-(+b.r||0));}):0;
@@ -272,7 +280,7 @@ function todoHtml(){
       ${todo?(f.ready.length?`<button class="btn primary" data-fixb="${k}">Fix ${f.ready.length} now 去改</button>`:`<span class="muted small">Ready in ${Math.ceil(f.wait/60e3)} min</span>`):`<span class="fx-ok">✓ All fixed</span>`}</div>
       <div class="td-list">${qs.join("")}</div></div>`);}
   // 3. other wrong answers today (science, fractions, practice…): not fixed yet; practised in "Fix my mistakes"
-  const other=H.filter(h=>h&&!h.ok&&h.q&&!seenQ.has(h.q)&&h.s!=="Aviation"&&!(lastBy[h.q]&&lastBy[h.q].ok)).filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i);
+  const other=H.filter(h=>h&&!h.ok&&h.q&&!seenQ.has(h.q)&&h.s!=="Aviation"&&!(h.t==="Units"&&F.units)&&!(lastBy[h.q]&&lastBy[h.q].ok)).filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i);
   const otherHtml=other.length?`<div class="td-grp"><div class="td-head"><div><b>Other wrong answers today 其他做错的题</b><div class="muted small">${other.length} to practise again · 再练一遍${items.includes("fix")?" (counts in “Fix my mistakes”)":""}</div></div>
       ${typeof openMistakes==="function"?`<button class="btn" data-tdmis="1">Practise 练习</button>`:""}</div>
       <div class="td-list">${other.slice(-30).reverse().map(h=>`<button class="td-q td-w" ${typeof openMistakes==="function"?`data-tdmis="1"`:""}><span class="td-n">✗</span><span class="td-t">${esc(tdTxt(h.q))}<span class="td-ans">Your answer 你的答案: <b class="bad">${esc(String(h.v==null?"–":h.v))}</b> · Right answer 正确答案: <b class="good">${esc(String(h.a||""))}</b></span></span><span class="td-st">Practise</span></button>`).join("")}</div></div>`:"";

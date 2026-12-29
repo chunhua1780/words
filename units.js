@@ -66,6 +66,10 @@ function openUnits(){
   UV={q:items.filter(x=>!fin.has(x.k)).map(x=>({...x})),i:0,total:items.length,first:{},sub:0};
   if(!UV.q.length)return ucEnd(); ucShow();
 }
+function openUnitsFix(items){ // fix round: today's wrong unit facts again (must.js fixOpen); not counted again today
+  window.__busy=true; ucEl().hidden=false; document.body.style.overflow="hidden";
+  UV={q:items.map(x=>({...x})),i:0,total:items.length,first:{},sub:0,fix:true}; ucShow();
+}
 function closeUnits(){if(typeof ctStop==="function")ctStop();window.__busy=false;ucEl().hidden=true;document.body.style.overflow="";UV=null;Store.save();if(typeof render==="function")render();}
 const UC_STEP={1:["Learn","看懂"],2:["Choose","选一选"],3:["Drag","拖一拖"],4:["Practise","练熟"]};
 const ucHead=(u,step)=>`<div class="fl-steps">${[1,2,3,4].map(s=>`<span class="${s===step?"on":s<step?"done":""}"><b>${s}</b>${UC_STEP[s][0]}<small>${UC_STEP[s][1]}</small></span>`).join("")}</div>
@@ -89,7 +93,9 @@ function ucShow(){
   if(typeof zhFill==="function")zhFill(body);
 }
 function ucResult(it,ok){
+  if(UV&&UV.fix){if(!(it.k in UV.first)){UV.first[it.k]=ok;if(typeof dfixWrong==="function"){if(ok)dfixRight("units",it.k);else dfixWrong("units",it.k,{k:it.k,step:it.step});}}Store.save();return;}
   const t=today(), st=ucSt(it.k), L=MB().log["uc:"+t];
+  if(!(it.k in UV.first)&&typeof dfixWrong==="function"){if(ok)dfixRight("units",it.k);else dfixWrong("units",it.k,{k:it.k,step:it.step});}
   if(!(it.k in UV.first)){UV.first[it.k]=ok;L.n=(L.n||0)+1;if(ok)L.r=(L.r||0)+1;
     const n=(st.n||0)+1,r=(st.r||0)+(ok?1:0);
     if(ok){if(st.s>=5||it.step>=4){const box=Math.min(UC_GAP.length-1,st.s>=5?(st.box||0)+1:0);ucSet(it.k,{s:5,box,due:addDays(t,UC_GAP[box]),n,r});}else ucSet(it.k,{s:it.step+1,due:addDays(t,1),n,r});}

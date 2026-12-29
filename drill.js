@@ -23,6 +23,10 @@ function openDrill(){
   NF={facts,i:0,r:0,ms:0,lv:nfLevel(),t0:0,picked:null,peek:false,res:[]};
   window.__busy=true; nfEl().hidden=false; document.body.style.overflow="hidden"; nfShow();
 }
+function openDrillFix(facts){ // fix round: the facts got wrong today, asked again (must.js fixOpen); not counted again in today's 60
+  NF={facts:facts.map(f=>({...f})),i:0,r:0,ms:0,lv:nfLevel(),t0:0,picked:null,peek:false,res:[],fix:true};
+  window.__busy=true; nfEl().hidden=false; document.body.style.overflow="hidden"; nfShow();
+}
 function closeDrill(){window.__busy=false;nfEl().hidden=true;document.body.style.overflow="";NF=null;Store.save();if(typeof render==="function")render();}
 /* ---------- the 口诀表, laid out like the classic 九九乘法口诀表 (a staircase of whole sums) ----------
    加法口诀表: row n holds 1+n … n+n (rows 1–10).        8 + 3 → row 8, the cell 3+8=11 (order does not matter)
@@ -111,8 +115,9 @@ function nfPick(v){
   const f=NF.facts[NF.i], ms=Date.now()-NF.t0, ok=v===f.ans; NF.picked=v;
   recordFact(f,ok,NF.peek||NF.lv<3?Math.max(ms,fxGoal()+1):ms); // with the table on screen it is never counted as "known by heart"
   if(ok){NF.r++;NF.ms+=ms;} NF.res.push({q:f.q,a:f.ans,v,ok,ms});
-  const M=MB(), t=today(), G=M.log["nf:"+t]=M.log["nf:"+t]||{n:0,r:0}; G.n++; if(ok)G.r++; G.lv=NF.lv; G.u=Date.now();
-  try{const H=M.hist[t]=M.hist[t]||[],n=new Date();if(H.length<400)H.push({q:f.q,a:String(f.ans),v:String(v),ok,s:"口诀表 Number facts",tr:1,f:0,tm:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")});}catch(e){}
+  if(typeof dfixWrong==="function"){if(ok)dfixRight("facts",f.id);else dfixWrong("facts",f.id,{id:f.id,op:f.op,x:f.x,y:f.y,q:f.q,ans:f.ans});}
+  const M=MB(), t=today(); if(!NF.fix){const G=M.log["nf:"+t]=M.log["nf:"+t]||{n:0,r:0}; G.n++; if(ok)G.r++; G.lv=NF.lv; G.u=Date.now();}
+  if(!NF.fix)try{const H=M.hist[t]=M.hist[t]||[],n=new Date();if(H.length<400)H.push({q:f.q,a:String(f.ans),v:String(v),ok,s:"口诀表 Number facts",tr:1,f:0,tm:String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")});}catch(e){}
   if(typeof beep==="function")beep(ok);
   Store.save(); nfShow();
   if(ok)setTimeout(()=>{if(NF&&NF.picked===v&&NF.facts[NF.i]===f)nfNext();},700);
@@ -121,7 +126,7 @@ function nfNext(){nfAnimT.forEach(clearTimeout);nfAnimT=[];NF.i++;NF.picked=null
 function nfEnd(){
   const n=NF.facts.length, r=NF.r, avg=r?Math.round(NF.ms/r/100)/10:0, lv=NF.lv;
   let msg="", nlv=lv;
-  if(nfAuto()){
+  if(nfAuto()&&!NF.fix){
     const quick=NF.res.filter(x=>x.ok&&x.ms<=NF_FAST).length;
     if(r>=Math.ceil(n*.9)&&quick>=Math.ceil(n*.7)&&lv<3){nlv=lv+1;msg=`Brilliant! Next time: level ${nlv}${nlv===2?" (part of the table is covered)":" (from memory)"}. 下次升级！`;}
     else if(r<Math.ceil(n*.6)&&lv>1){nlv=lv-1;msg=`Next time the table helps a bit more (level ${nlv}). 下次多用表格帮忙。`;}

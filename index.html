@@ -1112,7 +1112,7 @@ async function startSession(mode,ids,opt={}){
     tasks.push({t:"intro",title:`Spelling Game · ${n} word${s}`,sub:"Listen and tap or drag the letters. Streaks earn bonus points, wrong letters lose points. Be quick!",game:true});
     shuffle(ids).forEach(id=>tasks.push({t:"game",id,kind:Math.random()<.5?"build":"gap"}));
   }
-  S={mode,ids,tasks,i:0,shown:new Set(),visited:new Set(),res:Object.fromEntries(ids.map(id=>[id,{first:null,tries:0,ans:""}])),score:0,combo:0,hits:0,misses:0,t0:0,listDate:opt.listDate||null};
+  S={mode,ids,tasks,i:0,shown:new Set(),visited:new Set(),res:Object.fromEntries(ids.map(id=>[id,{first:null,tries:0,ans:""}])),score:0,combo:0,hits:0,misses:0,t0:0,listDate:opt.listDate||null,fixWords:!!opt.fixWords};
   window.__busy=true;
   $("#hud").hidden=mode!=="game";
   $("#session").hidden=false; document.body.style.overflow="hidden";
@@ -1534,8 +1534,10 @@ function tDone(st){
     if(S.mode==="ddict"&&S.res[w.id].first!==null)w.dict=t; // dictated today (english.js: daily dictation)
     w.last=t; w.u=now;
   });
+  // fixes (must.js): a word spelled wrong today is put right when spelled right again 10+ minutes later; a fix session is not counted again
+  if(GRADED[S.mode]&&typeof dfixWrong==="function")list.forEach(w=>{const f=S.res[w.id].first;if(f===false)dfixWrong("words",w.id,{w:w.w});else if(f===true)dfixRight("words",w.id);});
   const lg=B().log[t]||(B().log[t]={done:0,right:0});
-  lg.done+=ids.length; lg.right+=right;
+  if(!S.fixWords){lg.done+=ids.length; lg.right+=right;}
   let extra="";
   if(S.mode==="game"){
     const sec=Math.round((now-S.t0)/1000), acc=Math.round(S.hits/Math.max(1,S.hits+S.misses)*100);

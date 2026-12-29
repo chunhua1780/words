@@ -96,6 +96,11 @@ function openAdd20(){
   A2={g,q:a20Pick(),i:0,input:"",state:"ask",t0:0,again:[],intro:!seen,ii:0};
   a20Show();
 }
+function openAdd20Fix(facts){ // fix round: today's wrong facts again (must.js fixOpen); not counted again in today's set
+  window.__busy=true;a20El().hidden=false;document.body.style.overflow="hidden";
+  A2={g:a20Lv(),q:facts.map(f=>({...f})),i:0,input:"",state:"ask",t0:0,again:[],intro:false,ii:0,fix:true};
+  a20Show();
+}
 function closeAdd20(){clearInterval(A2&&A2.tm);if(typeof ctStop==="function")ctStop();window.__busy=false;a20El().hidden=true;document.body.style.overflow="";A2=null;Store.save();if(typeof render==="function")render();}
 function a20Audio(k,i,text,done){A2.aud=typeof recPlay==="function"?recPlay(`audio/a20/${k}-${i}.mp3`,text,done):null;}
 function a20Show(){
@@ -132,15 +137,16 @@ function a20Key(k){
 function a20Check(){
   const f=A2.q[A2.i], ms=Date.now()-A2.t0, ok=+A2.input===f.ans, quick=ok&&ms<=A20_FAST; clearInterval(A2.tm);
   if(typeof recordFact==="function"){const M=MB(),s=M.q[f.id]||{};M.q[f.id]={n:(s.n||0)+1,r:(s.r||0)+(ok?1:0),ok,ms:Math.round(ms),st:quick?(s.st||0)+1:0,last:today(),u:Date.now()};}
-  const t=today(),L=MB().log["a20:"+t]=MB().log["a20:"+t]||{n:0,r:0,q:0}; if(!f.again){L.n++;if(ok)L.r++;if(quick)L.q++;} L.ms=Math.round(((L.ms||0)*(L.n-1)+ms)/Math.max(1,L.n));L.u=Date.now();
-  if(!quick){if(!ok){const H=MB().hist[t]=MB().hist[t]||[];if(H.length<400)H.push({q:f.q,a:String(f.ans),v:A2.input,ok:false,t:"Number facts within 20",s:"+ − within 20",w:factTip(f)});}}
+  if(typeof dfixWrong==="function"&&!f.again){if(ok)dfixRight("add20",f.id);else dfixWrong("add20",f.id,{...f});}
+  const t=today(),L=MB().log["a20:"+t]=MB().log["a20:"+t]||{n:0,r:0,q:0}; if(!f.again&&!A2.fix){L.n++;if(ok)L.r++;if(quick)L.q++;} if(!A2.fix){L.ms=Math.round(((L.ms||0)*(L.n-1)+ms)/Math.max(1,L.n));L.u=Date.now();}
+  if(!quick&&!A2.fix){if(!ok){const H=MB().hist[t]=MB().hist[t]||[];if(H.length<400)H.push({q:f.q,a:String(f.ans),v:A2.input,ok:false,t:"Number facts within 20",s:"+ − within 20",w:factTip(f)});}}
   A2.state=quick?"quick":ok?"slow":"wrong"; if(typeof beep==="function")beep(ok);
   Store.save(); a20Show();
 }
 function a20Next(){clearTimeout(A2.auto);A2.i++;A2.input="";A2.state="ask";A2.t0=0;a20Show();}
 function a20End(){
   const t=today(), L=a20Log(t)||{n:0,r:0,q:0}, g=A2.g; let up="";
-  if(g<A20_G.length-1&&a20Pct(g)>=85){MB().log.a20lv={g:g+1,u:Date.now()};up=`<div class="notice">🎉 ${esc(A20_G[g].name)} passed! Next: <b>${esc(A20_G[g+1].name)}</b> · ${esc(A20_G[g+1].zh)}</div>`;}
+  if(!A2.fix&&g<A20_G.length-1&&a20Pct(g)>=85){MB().log.a20lv={g:g+1,u:Date.now()};up=`<div class="notice">🎉 ${esc(A20_G[g].name)} passed! Next: <b>${esc(A20_G[g+1].name)}</b> · ${esc(A20_G[g+1].zh)}</div>`;}
   Store.save(); $("#a20Prog").textContent="";
   $("#a20Body").innerHTML=`<div class="m-q m-results"><div class="stars">${"★".repeat(L.n?Math.round(L.q/L.n*3):0)}${"☆".repeat(3-(L.n?Math.round(L.q/L.n*3):0))}</div>
     <h2>${L.q||0} of ${L.n} quick from memory</h2><p class="muted">${L.r} right · average ${((L.ms||0)/1000).toFixed(1)} s. Quick = right within 3 seconds, without counting. 3 秒内答对算“快”。</p>${up}

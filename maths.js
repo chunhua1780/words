@@ -298,7 +298,7 @@ function openMaths(o){
   MS={...o,i:0,tries:0,input:"",state:"ask",res:{},wrongPick:[]};
   if(o.kind==="day"){const d=dayOf(o.date);MS.exIds=new Set((d&&d.ex)||[]);} // worked examples at the start of the day (not counted)
   if(o.kind==="day"||o.kind==="test"){const d=dayOf(o.kind==="test"?o.key:o.date);Object.entries(d.ans||{}).forEach(([id,a])=>MS.res[id]=a.ok);
-    const first=o.ids.findIndex(id=>!(id in d.ans)); MS.i=first<0?o.ids.length:first;}
+    const first=o.ids.findIndex(id=>!(id in d.ans)); MS.i=first<0?o.ids.length:first; if(o.at){const j=o.ids.indexOf(o.at);if(j>=0)MS.i=j;}} // at: open straight at one question (the Finish & fix card)
   window.__busy=true; $("#maths").hidden=false; document.body.style.overflow="hidden";
   $("#mLabel").textContent=o.kind==="day"?`Daily maths · ${shortDate(o.date)}`:o.kind==="test"?`Daily check-up · ${shortDate(o.date)}`:o.topic;
   renderMQ();

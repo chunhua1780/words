@@ -106,6 +106,18 @@ function fixHtml(){
     <div class="muted small">A fix counts when the similar question is right without Help, at least 10 minutes after the mistake. Each one counts 0.8 of a right answer for screen time. Bonus minutes still come from first-try answers. 改对的题（不用提示、隔 10 分钟以上）按 0.8 题算进上网时间的正确率；奖励时间还是看第一次做对的。</div>
   </section>`;
 }
+function learnRules(L){ // the rules, in plain words, always shown on the card
+  const R=L.R, F=L.full, half=Math.round(F*R.base/100), FULL=R.full||80;
+  const li=(n,en,zh)=>`<li><span class="lr-n">${n}</span><div><b>${en}</b><div class="muted small">${zh}</div></div></li>`;
+  return `<div class="learn-rules"><h3>How to earn screen time 怎样挣上网时间</h3><ol>
+    ${li(1,`Every day starts with half your time: ${half} of ${F} min.`,`每天先有一半时间：${F} 分钟里的 ${half} 分钟。`)}
+    ${li(2,"Finish your must-do. Every task you finish adds time, even part of it.","做完必做。每完成一项都加时间，做了一部分也算一部分。")}
+    ${li(3,`Get it right the first time. ${R.qHi}% right = full marks for a task; ${R.qLo}% or less earns nothing for it. A right second try doesn't count.`,`第一次就做对最重要。一项对 ${R.qHi}% = 这一项满分；${R.qLo}% 及以下这一项不得分。第二次才做对不算对。`)}
+    ${li(4,`Fix your mistakes: ${R.fixGap||10} minutes later you get a similar question. Solve it by yourself and you win back ${Math.round((R.fixW||.8)*100)}% of the mark.`,`改错题：${R.fixGap||10} 分钟后做一道同类题，自己做对就拿回 ${Math.round((R.fixW||.8)*100)}% 的分。`)}
+    ${li(5,`Easy work is only ${R.wB}% of the score, main work ${R.wC}%, challenge ${R.wA}%. Easy questions alone can't earn all your time.`,`简单题只占 ${R.wB}%，主要的功课 ${R.wC}%，挑战题 ${R.wA}%。只做简单题拿不到全部时间。`)}
+    ${li(6,`Score ${FULL} with basic and core done well = all ${F} min. Challenge questions and right-first-time answers add up to ${R.bonusMax} bonus min.`,`学习分到 ${FULL}、基础和核心都做好 = 全部 ${F} 分钟。挑战题、第一次就做对的多，再奖励最多 ${R.bonusMax} 分钟。`)}
+    </ol><div class="muted small">No timer: if you already know it, you finish sooner. 不计时：会了就能早点做完。</div></div>`;
+}
 function learnHtml2(L){
   const R=L.R, x=L.e.x, all=L.share>=100, FULL=R.full||80, nm={B:"Basic 基础",C:"Core 核心",A:"Advanced 进阶"}, wt={B:R.wB,C:R.wC,A:R.wA};
   const bar=t=>x.tv[t]==null?"":`<div class="ln-row"><span>${nm[t]} <i class="muted">${wt[t]}%</i></span><div class="ln-bar"><i style="width:${Math.min(100,x.tv[t])}%"></i>${t!=="A"?`<em style="left:80%"></em>`:""}</div><b>${x.tv[t]}%</b></div>`;
@@ -122,8 +134,7 @@ function learnHtml2(L){
     ${x.full?`<div class="bn-on" style="color:#22a06b">All your time (${L.full} min)${x.bonus?` and ${x.bonus} bonus min`:""}. Great learning! 全部时间${x.bonus?` + 奖励 ${x.bonus} 分钟`:""}，学得真好！</div>`
       :`<div class="bn-on" style="color:#b25e09">Now ${x.share}% of your time (${L.calcCap} min). For all of it: ${x.why.map(w=>tip[w]).join(", ")}. 现在 ${x.share}% 时间。要全部时间：${x.why.map(w=>tipZh[w]).join("，")}。</div>`}
     ${wait}
-    <div class="muted small">Understanding counts, not time or amount. Each task counts by how much is done and how much is right first time (80% right = full marks for it). Basic work is only 30% of the score, so easy questions alone can't earn it all. Score ${FULL} with basic and core done well = all your time; advanced work and right-first-time answers add bonus minutes.
-      看的是学懂了没有，不看花多久、做多少。每项按完成多少、第一次答对多少算（对 80% 就满分）。基础只占 30%，只做简单题拿不满。学习分到 ${FULL}、基础和核心都做好 = 全部时间；进阶题和第一次答对的越多，奖励越多。</div>
+    ${learnRules(L)}
   </section>`;
 }
 function learnHtml(){
@@ -155,7 +166,7 @@ function learnHtml(){
 function bonusBanner(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user)return `<div id="bonusCard"></div>`;
   const t=b.today||{}, acc=t.acc!=null?` · ${t.acc}% right`:"";
-  return `<div id="bonusCard">${learnHtml()}${fixHtml()}<section class="card bonus-card ${b.on?"on":""}">
+  return `<div id="bonusCard">${learnHtml()}<section class="card bonus-card ${b.on?"on":""}">
     <div class="bn-head"><span class="bn-star">⭐</span><div class="bn-txt"><h2>Bonus time 奖励时间</h2>
       <div class="bn-big"><b>${b.bal}</b> min</div></div>
       ${b.on?`<button class="btn" data-bonus="off">Stop for now 先停下</button>`:b.bal>0?`<button class="btn primary" data-bonus="on">Use my bonus 用奖励时间</button>`:""}</div>
@@ -212,3 +223,68 @@ setInterval(bonusHb,45e3); setTimeout(bonusHb,3000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(bonusHb,1500);});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")setTimeout(bonusPing,4000);});
 setTimeout(bonusPing,5000);
+
+/* ===== Finish & fix (Today page, under the must-do card): every question not answered yet in today's question sets,
+   and every wrong answer of today, each one tap away; with the screen time each can still win (same formula as the cloud). ===== */
+const TD_SETS=["maths","chal","paper","test"];
+function tdName(k){return k==="chal"?"Challenge questions ⭐ 挑战题":typeof MUST_ALL!=="undefined"&&MUST_ALL[k]?`${MUST_ALL[k].t} ${MUST_ALL[k].tz||""}`:k;}
+function tdGain(mod){ // minutes more today if mod is done (0 when the cloud's rule is not known yet)
+  let L=null,s=null; try{L=learnNow();s=mustScore();}catch(e){return 0;} if(!L||!L.e||L.e.v!==2||!s||!s.blocks)return 0;
+  const bl=s.blocks.map(b=>Object.assign({},b)); mod(bl); const x=learnV2(bl,L.R);
+  return Math.max(0,Math.round(L.full*(x.share-L.e.share)/100)+(x.bonus-(L.e.bonus||0)));
+}
+function tdSet(k,t){ // the questions of a fixed set: {ids, ans, open}
+  if((k==="maths"||k==="chal")&&typeof dayOf==="function"){const d=dayOf(t);if(!d)return null;const ch=new Set(d.ch||[]),ex=new Set(d.ex||[]);
+    return {ids:d.ids.filter(id=>(k==="chal")===ch.has(id)&&!ex.has(id)),ans:d.ans||{},q:true};}
+  if(k==="paper"&&typeof ppKey==="function"&&typeof dayOf==="function"){const d=dayOf(ppKey(t));return d?{ids:d.ids,ans:d.ans||{}}:null;}
+  if(k==="test"&&typeof cuGet==="function"){const d=cuGet(t);return d?{ids:d.ids,ans:d.ans||{}}:null;}
+  return null;
+}
+const tdTxt=s=>{s=String(s||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();return s.length>110?s.slice(0,107)+"…":s;};
+function todoHtml(){
+  if(typeof Store==="undefined"||!Store.book||typeof mustScore!=="function")return "";
+  let S=null; try{S=mustScore();}catch(e){return "";} if(!S||S.none)return "";
+  const t=today(), items=S.blocks.filter(b=>!b.skip&&!b.opt).map(b=>b.k), plus=m=>m>0?`<span class="td-plus">up to +${m} min</span>`:"";
+  // 1. questions not answered yet
+  const sets=[];
+  for(const k of TD_SETS){if(!items.includes(k))continue;const st=tdSet(k,t);
+    if(!st||!st.ids.length){const b=S.blocks.find(x=>x.k===k);if(b&&!b.done&&k!=="chal"){const g=tdGain(bl=>{const y=bl.find(x=>x.k===k);if(y){y.p=1;y.done=1;y.n=15;y.r=15;}});
+      sets.push(`<div class="td-grp"><div class="td-head"><div><b>${esc(tdName(k))}</b><div class="muted small">Not started yet · 还没开始 ${plus(g)}</div></div><button class="btn primary" data-tdgo="${k}">Start 开始</button></div></div>`);}continue;}
+    const left=st.ids.filter(id=>!(id in st.ans));if(!left.length)continue;
+    const g=tdGain(bl=>{const b=bl.find(x=>x.k===k);if(b){b.r=(+b.r||0)+left.length;b.n=(+b.n||0)+left.length;b.p=1;b.done=1;}});
+    sets.push(`<div class="td-grp"><div class="td-head"><div><b>${esc(tdName(k))}</b><div class="muted small">${left.length} question${left.length>1?"s":""} not answered yet · 还有 ${left.length} 题没做 ${plus(g)}</div></div>
+      <button class="btn primary" data-tdgo="${k}">Continue 继续</button></div>
+      <div class="td-list">${left.map(id=>{const q=typeof MQ!=="undefined"?MQ[id]:null,i=st.ids.indexOf(id)+1;
+        return `<button class="td-q" ${st.q?`data-tdq="${esc(id)}"`:`data-tdgo="${k}"`}><span class="td-n">${i}</span><span class="td-t">${esc(tdTxt(q&&q.q)||"Question "+i)}</span><span class="td-go">${ic("chevron")}</span></button>`;}).join("")}</div></div>`);}
+  // 2. wrong answers today: the ones that win time back (must-do maths, test, test paper, formulas, shapes), each with its fix state
+  const M=typeof MB==="function"?MB():null, H=((M&&M.hist)||{})[t]||[], lastBy={}; H.forEach(h=>{if(h&&h.q)lastBy[h.q]=h;});
+  let F={}; try{F=fixToday(t);}catch(e){}
+  const now=Date.now(), gap=typeof FIX_GAP!=="undefined"?FIX_GAP:10*60e3, wrong=[], seenQ=new Set();
+  for(const k of Object.keys(F)){if(!items.includes(k)&&!(k==="maths"&&items.includes("chal")))continue;const f=F[k];
+    const qs=Object.entries((M&&M.q)||{}).filter(([id,s])=>s&&s.wd===t&&s.wb===k).map(([id,s])=>{const q=(typeof MQ!=="undefined"&&MQ[id])||{},h=lastBy[q.q]||H.find(x=>x&&x.q===q.q&&!x.ok)||{};if(q.q)seenQ.add(q.q);
+      const w=(+s.wt||0)+gap-now;return `<button class="td-q td-w ${s.cx?"fixed":""}" data-fixb="${k}"><span class="td-n">${s.cx?"✓":"✗"}</span><span class="td-t">${esc(tdTxt(q.q||id))}
+        ${h.v!=null||h.a!=null?`<span class="td-ans">Your answer 你的答案: <b class="bad">${esc(String(h.v==null?"–":h.v))}</b> · Right answer 正确答案: <b class="good">${esc(String(h.a==null?"":h.a))}</b></span>`:""}</span>
+        <span class="td-st">${s.cx?"Fixed 已改对":w>0?`In ${Math.ceil(w/60e3)} min`:"Fix now 去改"}</span></button>`;});
+    if(k==="shapes"&&f.m)qs.push(`<button class="td-q td-w" data-fixb="shapes"><span class="td-n">✗</span><span class="td-t">${f.m-f.x} shape formula${f.m-f.x>1?"s":""} to try again</span><span class="td-st">${f.ready.length?"Fix now 去改":f.wait?`In ${Math.ceil(f.wait/60e3)} min`:"Fixed"}</span></button>`);
+    if(!qs.length)continue; const todo=f.m-f.x;
+    const g=todo?tdGain(bl=>{const b=bl.find(x=>x.k===k);if(b)b.x=Math.min((+b.x||0)+todo,(+b.n||0)-(+b.r||0));}):0;
+    wrong.push(`<div class="td-grp"><div class="td-head"><div><b>${esc(tdName(k))}</b><div class="muted small">${f.m} wrong · ${f.x} fixed 已改对 ${plus(g)}</div></div>
+      ${todo?(f.ready.length?`<button class="btn primary" data-fixb="${k}">Fix ${f.ready.length} now 去改</button>`:`<span class="muted small">Ready in ${Math.ceil(f.wait/60e3)} min</span>`):`<span class="fx-ok">✓ All fixed</span>`}</div>
+      <div class="td-list">${qs.join("")}</div></div>`);}
+  // 3. other wrong answers today (science, fractions, practice…): not fixed yet; practised in "Fix my mistakes"
+  const other=H.filter(h=>h&&!h.ok&&h.q&&!seenQ.has(h.q)&&h.s!=="Aviation"&&!(lastBy[h.q]&&lastBy[h.q].ok)).filter((h,i,a)=>a.findIndex(x=>x.q===h.q)===i);
+  const otherHtml=other.length?`<div class="td-grp"><div class="td-head"><div><b>Other wrong answers today 其他做错的题</b><div class="muted small">${other.length} to practise again · 再练一遍${items.includes("fix")?" (counts in “Fix my mistakes”)":""}</div></div>
+      ${typeof openMistakes==="function"?`<button class="btn" data-tdmis="1">Practise 练习</button>`:""}</div>
+      <div class="td-list">${other.slice(-30).reverse().map(h=>`<button class="td-q td-w" ${typeof openMistakes==="function"?`data-tdmis="1"`:""}><span class="td-n">✗</span><span class="td-t">${esc(tdTxt(h.q))}<span class="td-ans">Your answer 你的答案: <b class="bad">${esc(String(h.v==null?"–":h.v))}</b> · Right answer 正确答案: <b class="good">${esc(String(h.a||""))}</b></span></span><span class="td-st">Practise</span></button>`).join("")}</div></div>`:"";
+  const nq=sets.length, nw=wrong.length||other.length;
+  if(!nq&&!nw)return `<section class="card todo-card"><div class="bn-head"><span class="bn-star">✅</span><div class="bn-txt"><h2>Finish &amp; fix 做完和改错</h2><div class="muted">No questions left and no mistakes waiting today. 今天没有没做的题，也没有要改的错题。</div></div></div></section>`;
+  return `<section class="card todo-card" id="todoCard"><div class="bn-head"><span class="bn-star">📝</span><div class="bn-txt"><h2>Finish &amp; fix 做完和改错</h2>
+    <div class="muted">Tap any question to open it. Finishing these and fixing mistakes earns more screen time. 点题目就能打开。做完这些、改对错题，就能多挣上网时间。</div></div></div>
+    ${nq?`<h3 class="td-sec">Not done yet 还没做的题</h3>${sets.join("")}`:""}
+    ${nw?`<h3 class="td-sec">Wrong answers 做错的题</h3><div class="muted small">A fix counts when you solve a similar question by yourself, at least 10 minutes after the mistake. 隔 10 分钟以上，自己做对一道同类题才算改对。</div>${wrong.join("")}${otherHtml}`:""}
+  </section>`;
+}
+document.addEventListener("click",e=>{const x=e.target.closest&&e.target.closest("[data-tdq],[data-tdgo],[data-tdmis]");if(!x)return;e.preventDefault();
+  if(x.dataset.tdq){const t=today(),d=dailySet(t);return openMaths({kind:"day",date:t,ids:d.ids,at:x.dataset.tdq});}
+  if(x.dataset.tdgo){if(typeof mustLaunch==="function")return mustLaunch(x.dataset.tdgo);}
+  if(x.dataset.tdmis&&typeof openMistakes==="function")return openMistakes();});

@@ -229,6 +229,7 @@ const fmtMin=s=>s<60?(s?"<1 min":"0 min"):Math.round(s/60)+" min";
 
 /* ---------- the pop-up on the child's page ---------- */
 function mustLaunch(k){
+  if(k==="chal")k="maths"; // challenge questions are in the daily 20
   const t=today(); mustHide();
   if((k==="words"||k==="dict")&&typeof ensureDailyWords==="function")ensureDailyWords(); // today's new words exist before they are practised
   if(k==="words"){

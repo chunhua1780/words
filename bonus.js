@@ -17,7 +17,7 @@ async function bonusPing(act,force){
     const r=await fetch(BONUS_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user:Store.user,pass:Store.pass,act:act||undefined})});
     const j=await r.json().catch(()=>null);
     const nl0=!!(BONUS&&BONUS.nolimit&&BONUS.d===today());
-    if(j&&j.kid){BONUS=Object.assign(j,{u:Store.user,d:today()});if(j.error==="empty")BONUS.msg="Not enough bonus yet. 奖励时间还不够。";}
+    if(j&&j.kid){BONUS=Object.assign(j,{u:Store.user,d:today()});if(j.error==="empty")BONUS.msg="Not enough bonus yet. 奖励时间还不够。";if(j.error==="daylimit")BONUS.msg="You have used today’s bonus limit. More tomorrow! 今天的奖励时间已经用到上限了，明天再用。";}
     else if(j&&(j.error==="off"||j.error==="nokid"||j.error==="login"))BONUS=null;
     try{localStorage.setItem("ws_bonus",JSON.stringify(BONUS));}catch(e){}
     if(nl0!==!!(BONUS&&BONUS.nolimit)&&typeof mustGate==="function")try{mustGate();if(typeof render==="function")render();}catch(e){} // No Limitation Day started or ended: show or hide the must-do
@@ -66,10 +66,27 @@ function learnV2(blocks, R) {
 }
 
 /* time uses the accuracy after corrections (a2), bonus uses first-try accuracy (a) */
-function learnCalc(R,c,a,none,a2,blocks){
+const FIX_TASKS = ['maths', 'test', 'paper', 'formula', 'shapes', 'chal', 'sci7', 'fracs', 'round', 'calc', 'facts', 'add20', 'units', 'words'];
+function learnBonus(x, blocks, R, ctx) {
+  const cap = R && R.bonusCap != null ? +R.bonusCap : 40, use = (blocks || []).filter(b => b && !b.skip && !b.opt), fx = use.filter(b => FIX_TASKS.includes(b.k));
+  const n = use.reduce((s, b) => s + (+b.n || 0), 0), wrong = fx.reduce((s, b) => s + Math.max(0, (+b.n || 0) - (+b.r || 0)), 0), fixed = fx.reduce((s, b) => s + (+b.x || 0), 0);
+  const S = +x.S || 0, A1 = x.A1 == null ? 0 : +x.A1, p = { score: 0, first: 0, fixed: 0, streak: 0, progress: 0 };
+  const qual = !!x.full && A1 >= 75, streak = qual ? ((ctx && +ctx.streak) || 0) + 1 : 0;
+  if (S >= 60) {
+    p.score = Math.round((Math.min(S, 100) - 60) / 4 * Math.max(0, Math.min(1, (A1 - 60) / 20)));
+    p.first = n >= 20 ? Math.round(Math.max(0, Math.min(100, A1) - 80) / 2) : 0;
+    p.fixed = n > 0 && fixed >= wrong ? 2 : 0;
+    p.streak = streak > 1 ? Math.min(10, 2 * (streak - 1)) : 0;
+    p.progress = ctx && ctx.avg7 != null && n >= 20 && A1 >= +ctx.avg7 + 5 ? 5 : 0;
+  }
+  return { m: Math.min(cap, p.score + p.first + p.fixed + p.streak + p.progress), p, streak, n };
+}
+
+/* today's bonus = learnBonus (same code as the cloud) with the streak and 7-day average the cloud sends (L.bctx) */
+function learnCalc(R,c,a,none,a2,blocks,bctx){
   const e={met:false,score:null,P:0,share:R.base,bonus:0,aT:a2!=null?a2:a};
   if(none){e.share=100;return e;} // a normal day with no must-do set: all the normal time, no bonus
-  if(+R.v>=2&&blocks&&blocks.length){const x=learnV2(blocks,R);return Object.assign(e,{v:2,x,met:x.full,score:x.S,P:x.P,share:x.share,bonus:x.bonus,aT:x.A});}
+  if(+R.v>=2&&blocks&&blocks.length){const x=learnV2(blocks,R),bb=+R.bv>=2?learnBonus(x,blocks,R,bctx):null;if(bb){x.bonus=bb.m;x.bp=bb.p;x.streak=bb.streak;}return Object.assign(e,{v:2,x,met:x.full,score:x.S,P:x.P,share:x.share,bonus:x.bonus,aT:x.A});}
   const T=Math.max(R.thrC,R.thrA), Pof=sc=>Math.round(Math.max(0,Math.min(1,(sc-T)/Math.max(1,100-T)))*1000)/1000;
   if(e.aT!=null&&c>=R.thrC&&e.aT>=R.thrA){e.met=true;e.score=Math.min(c,e.aT);e.P=Pof(e.score);e.share=Math.round((R.restore+(100-R.restore)*e.P)*10)/10;}
   else if(e.aT!=null)e.score=Math.min(c,e.aT);
@@ -80,8 +97,8 @@ function learnNow(){
   const b=BONUS; if(!b||typeof Store==="undefined"||b.u!==Store.user||b.d!==today())return null;
   const L=b.learn; if(!L||!L.on||!L.rule||L.free||L.full==null)return null;
   let s=null; if(typeof mustScore==="function"){try{s=mustScore();}catch(e){}}
-  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, a2=s?s.a2:(L.a2!=null?L.a2:L.a), none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none,a2,s&&s.blocks);
-  return {R,c,a,a2,x:s?s.x:(+L.x||0),n:s?s.n:L.n,r:s?s.r:L.r,none,e,k:s?s.k:L.k,done:s?s.done:L.done,share:+L.share,bonus:+L.bonus||0,full:L.full,cap:Math.round(L.full*(+L.share)/100),
+  const c=s?s.c:(+L.c||0), a=s?s.a:L.a, a2=s?s.a2:(L.a2!=null?L.a2:L.a), none=s?!!s.none:!!L.none, R=L.rule, e=learnCalc(R,c,a,none,a2,s&&s.blocks,L.bctx);
+  return {R,bctx:L.bctx||null,c,a,a2,x:s?s.x:(+L.x||0),n:s?s.n:L.n,r:s?s.r:L.r,none,e,k:s?s.k:L.k,done:s?s.done:L.done,share:+L.share,bonus:+L.bonus||0,full:L.full,cap:Math.round(L.full*(+L.share)/100),
     calcCap:Math.round(L.full*e.share/100)};
 }
 /* 改正今天的错题 · Fix today's mistakes: review every wrong answer of today's must-do, try them again, win back screen time */
@@ -117,8 +134,16 @@ function learnRules(L){ // the rules, in plain words, always shown on the card
     ${li(3,`Get it right the first time. ${R.qHi}% right = full marks for a task; ${R.qLo}% or less earns nothing for it. A right second try doesn't count.`,`第一次就做对最重要。一项对 ${R.qHi}% = 这一项满分；${R.qLo}% 及以下这一项不得分。第二次才做对不算对。`)}
     ${li(4,`Fix your mistakes: ${R.fixGap||10} minutes later you get a similar question. Solve it by yourself and you win back ${Math.round((R.fixW||.8)*100)}% of the mark.`,`改错题：${R.fixGap||10} 分钟后做一道同类题，自己做对就拿回 ${Math.round((R.fixW||.8)*100)}% 的分。`)}
     ${li(5,`Easy work is only ${R.wB}% of the score, main work ${R.wC}%, challenge ${R.wA}%. Easy questions alone can't earn all your time.`,`简单题只占 ${R.wB}%，主要的功课 ${R.wC}%，挑战题 ${R.wA}%。只做简单题拿不到全部时间。`)}
-    ${li(6,`Score ${FULL} with basic and core done well = all ${F} min. Challenge questions and right-first-time answers add up to ${R.bonusMax} bonus min.`,`学习分到 ${FULL}、基础和核心都做好 = 全部 ${F} 分钟。挑战题、第一次就做对的多，再奖励最多 ${R.bonusMax} 分钟。`)}
+    ${li(6,`Score ${FULL} with basic and core done well = all ${F} min.`,`学习分到 ${FULL}、基础和核心都做好 = 全部 ${F} 分钟。`)}
+    ${+R.bv>=2?li(7,`Bonus minutes from a learning score of 60: a higher score, more right the first time, all mistakes fixed, days in a row and beating your own average all add more (up to ${R.bonusCap||40} a day). You can use up to 60 bonus min a day.`,`学习分到 60 就开始有奖励：分越高、第一次做对越多、错题全改对、连续好几天做好、比自己平时进步，奖励越多（一天最多 ${R.bonusCap||40} 分钟）。奖励时间一天最多用 60 分钟。`):""}
     </ol><div class="muted small">No timer: if you already know it, you finish sooner. 不计时：会了就能早点做完。</div></div>`;
+}
+function bonusPartsHtml(x,L){ // today's bonus, part by part, and what would add more
+  if(!x||!x.bp)return "";const p=x.bp,R=L.R,nm={score:"learning score 学习分",first:"right first time 第一次就对",fixed:"all mistakes fixed 错题全改对",streak:`${x.streak} days in a row 连续 ${x.streak} 天`,progress:"better than your average 比平时进步"};
+  const got=Object.keys(nm).filter(k=>p[k]>0).map(k=>`+${p[k]} ${nm[k]}`);
+  const bc=L.bctx||{}, next=x.S<60?`Reach a learning score of 60 to start earning bonus (now ${Math.round(x.S)}). 学习分到 60 就开始有奖励（现在 ${Math.round(x.S)}）。`
+    :!x.full?"Earn all your time today and your streak grows. 今天把时间全部挣回来，连续天数就会增加。":bc.avg7!=null&&!p.progress?`Beat your average of ${bc.avg7}% right first time for +5. 第一次正确率超过你平时的 ${bc.avg7}% 再加 5 分钟。`:"";
+  return `<div class="bn-on" style="color:#a86b00">⭐ Bonus today 今天的奖励: ${x.bonus} min${got.length?` (${got.join(", ")})`:""}${bc.streak?` · streak so far 已连续 ${bc.streak} day${bc.streak>1?"s":""}`:""}</div>${next?`<div class="muted small">${next}</div>`:""}`;
 }
 function learnHtml2(L){
   const R=L.R, x=L.e.x, all=L.share>=100, FULL=R.full||80, nm={B:"Basic 基础",C:"Core 核心",A:"Advanced 进阶"}, wt={B:R.wB,C:R.wC,A:R.wA};
@@ -133,6 +158,7 @@ function learnHtml2(L){
     <div class="ln-row"><span><b>Learning score 学习分</b></span><div class="ln-bar"><i style="width:${Math.min(100,x.S)}%"></i><em style="left:${FULL}%"></em></div><b>${Math.round(x.S)}</b></div>
     ${bar("B")}${bar("C")}${bar("A")}
     <div class="muted small">Right first time 第一次就对: ${x.A1==null?"–":x.A1+"%"}${x.A!=null&&x.A!==x.A1?` · with fixes 改错后 ${x.A}%`:""}${weak.length?` · Practise more 还要多练: ${esc(weak.join(", "))}`:""}</div>
+    ${bonusPartsHtml(x,L)}
     ${x.full?`<div class="bn-on" style="color:#22a06b">All your time (${L.full} min)${x.bonus?` and ${x.bonus} bonus min`:""}. Great learning! 全部时间${x.bonus?` + 奖励 ${x.bonus} 分钟`:""}，学得真好！</div>`
       :`<div class="bn-on" style="color:#b25e09">Now ${x.share}% of your time (${L.calcCap} min). For all of it: ${x.why.map(w=>tip[w]).join(", ")}. 现在 ${x.share}% 时间。要全部时间：${x.why.map(w=>tipZh[w]).join("，")}。</div>`}
     ${wait}
@@ -176,6 +202,7 @@ function bonusBanner(){
     ${b.msg?`<div class="bn-on">${esc(b.msg)}</div>`:""}
     <div class="muted small">Today: +${t.m||0} min earned${t.av?` (✈️ ${t.av} from aviation)`:""} · studied ${t.min||0} min${acc}.${t.avWait&&t.avAll?` ✈️ ${t.avAll} aviation min count once the must-do is 80% done.`:""} <span>今天攒了${t.m||0}分钟${t.av?`（航空知识 ${t.av} 分）`:""}，学了${t.min||0}分钟${t.acc!=null?`，正确率${t.acc}%`:""}。</span></div>
     ${(()=>{const L=learnNow();if(!L)return "";if(L.none)return `<div class="bn-on" style="color:#b25e09">No must-do today, so no bonus today. 今天没有必做，没有奖励。</div>`;return L.bonus>0?`<div class="bn-on" style="color:#22a06b">Bonus from today’s must-do: ${L.bonus} min. 今天必做挣的奖励：${L.bonus} 分钟。</div>`
+      :+L.R.bv>=2?`<div class="bn-on" style="color:#b25e09">Bonus starts at a learning score of 60: up to ${L.R.bonusCap||40} min a day. 学习分到 60 就开始有奖励：一天最多 ${L.R.bonusCap||40} 分钟。</div>`
       :`<div class="bn-on" style="color:#b25e09">Bonus starts at ${L.R.thrC}% done and ${L.R.thrA}% right: ${L.R.bonusMin} to ${L.R.bonusMax} min a day. 必做完成 ${L.R.thrC}% 且正确 ${L.R.thrA}% 才有奖励：每天 ${L.R.bonusMin}–${L.R.bonusMax} 分钟。</div>`;})()}
   </section></div>`;
 }
